@@ -33,7 +33,7 @@ echo "== Ожидание готовности контейнеров (до 120 
 deadline=$((SECONDS + 120))
 while :; do
     pending=$(docker compose ps --format '{{.Service}} {{.Status}}' |
-        grep -vE 'healthy|Exited \(0\)' || true)
+        grep -vE '\(healthy\)|Exited \(0\)' || true)
     [[ -z $pending ]] && break
     if (( SECONDS >= deadline )); then
         echo "Ошибка: контейнеры не стали готовы за 120 с:" >&2

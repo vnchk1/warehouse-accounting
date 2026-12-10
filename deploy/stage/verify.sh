@@ -18,8 +18,8 @@ json_value() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[
 echo "== 1. Контейнеры"
 status=$(docker compose ps -a --format '{{.Service}} {{.Status}}')
 echo "$status"
-grep -qE '^db .*(healthy)' <<<"$status" || fail "контейнер db не готов"
-[[ $(grep -cE '^app .*(healthy)' <<<"$status") -ge 2 ]] || fail "готовы не оба экземпляра app"
+grep -qE '^db .*\(healthy\)' <<<"$status" || fail "контейнер db не готов"
+[[ $(grep -cE '^app .*\(healthy\)' <<<"$status") -ge 2 ]] || fail "готовы не оба экземпляра app"
 grep -qE '^migrate .*Exited \(0\)' <<<"$status" || fail "миграции не завершились успешно"
 grep -qE '^nginx ' <<<"$status" || fail "нет контейнера nginx"
 ok "контейнеры готовы, миграции применены"
