@@ -1,0 +1,105 @@
+# Роль app (wa-app01, prod): исходники из архива, env из шаблонов (секреты — Vault),
+# сборка образа, публикация в локальный реестр, запуск compose.
+# Сборка и публикация выполняются только при изменении архива исходников —
+# иначе повторный запуск ничего не меняет (п. 7).
+
+- name: Архив исходников с control node
+  ansible.builtin.copy:
+    src: /opt/warehouse-infra/lab7.tar.gz
+    dest: /tmp/lab7.tar.gz
+    mode: "0644"
+  register: app_src_archive
+
+- name: Каталог приложения уже развёрнут?
+  ansible.builtin.stat:
+    path: "{{ app_dir }}/compose.yaml"
+  register: app_dir_stat
+
+- name: Каталог {{ app_dir }}
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Исходники -> {{ app_dir }}
+  ansible.builtin.unarchive:
+    src: /tmp/lab7.tar.gz
+    dest: "{{ app_dir }}"
+    remote_src: true
+    extra_opts: [--strip-components=1]
+  when: app_src_archive.changed or not app_dir_stat.stat.exists
+
+- name: ENV-файлы контейнеров из шаблонов (пароли — из Vault, права 640)
+  ansible.builtin.template:
+    src: "env/{{ item }}.j2"
+    dest: "{{ app_dir }}/deploy/docker/env/{{ item }}"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: [db.env, app.env, migrate.env]
+
+- name: Параметры compose (.env рядом с compose.yaml читается автоматически)
+  ansible.builtin.template:
+    src: compose-dotenv.j2
+    dest: "{{ app_dir }}/.env"
+    mode: "0644"
+
+- name: Образ приложения уже собран? (warehouse-app:{{ app_image_tag }})
+  community.docker.docker_image_info:
+    name: "warehouse-app:{{ app_image_tag }}"
+  register: app_image
+
+- name: Базовый образ сборки (закреплённый FROM, заранее и с повторами)
+  # timeout: при зависшем соединении pull не отвечает — без таймаута таск висит вечно.
+  ansible.builtin.command: "timeout 300 docker pull {{ app_base_image }}"
+  register: app_base_pull
+  changed_when: "'Downloaded newer image' in app_base_pull.stdout"
+  retries: 5
+  delay: 15
+  until: app_base_pull.rc == 0
+  when: app_src_archive.changed or app_image.images | length == 0
+
+- name: Сборка образа (только при новых исходниках или отсутствии образа)
+  community.docker.docker_image:
+    name: warehouse-app
+    tag: "{{ app_image_tag }}"
+    source: build
+    build:
+      path: "{{ app_dir }}"
+      pull: false
+      args:
+        VERSION: "{{ app_image_tag }}"
+        REVISION: "{{ app_revision }}"
+  when: app_src_archive.changed or app_image.images | length == 0
+
+- name: Публикация образа в локальный реестр (только вслед за сборкой)
+  community.docker.docker_image:
+    name: "warehouse-app:{{ app_image_tag }}"
+    repository: "127.0.0.1:5000/warehouse-app"
+    tag: "{{ app_image_tag }}"
+    push: true
+    source: local
+    force_tag: true
+  when: app_src_archive.changed or app_image.images | length == 0
+
+- name: Окружение prod запущено (compose up)
+  # CLI, а не модуль: migrate — одноразовый контейнер (alembic upgrade head),
+  # compose up перезапускает его каждый раз, но при актуальной схеме это
+  # холостой запуск и не дрейф. Дрейф — старт/пересоздание остальных
+  # контейнеров/сетей/томов или скачивание образов: ловим по выводу compose.
+  ansible.builtin.command:
+    cmd: docker compose up -d --pull missing
+    chdir: "{{ app_dir }}"
+  register: app_compose
+  # загрузка postgres/nginx с mirror.gcr.io периодически обрывается — повторяем
+  retries: 5
+  delay: 15
+  until: app_compose.rc == 0
+  changed_when: >-
+    (app_compose.stderr_lines | default([])
+      | select('match', '^\s*(Container|Network|Volume)\s+\S+\s+(Started|Created|Recreated|Restarted)\s*$')
+      | reject('search', 'migrate') | list | length > 0)
+    or (app_compose.stderr_lines | default([])
+      | select('match', '^\s*\S+\s+Pulled\s*$') | list | length > 0)
+# Готовность подтверждает роль verify: /healthz через Nginx отвечает только
+# при здоровых контейнерах app (depends_on: service_healthy).

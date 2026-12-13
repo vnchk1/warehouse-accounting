@@ -1,0 +1,105 @@
+# Роль stage (wa-stage01, staging): учётная запись deploy (без sudo), каталог
+# /srv/warehouse-stage из репозитория, env из шаблонов (пароли — Vault),
+# развёртывание образа ТОЛЬКО из реестра wa-app01 (на сервере ничего не собирается).
+
+- name: Учётная запись deploy (вход по ключу, без sudo, группа docker)
+  ansible.builtin.user:
+    name: deploy
+    shell: /bin/bash
+    groups: [docker]
+    append: true
+    password_lock: true
+    create_home: true
+
+- name: Ключ CD для deploy
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ lookup('file', 'ssh/lab7-deploy-key.pub') }}"
+
+- name: Каталоги {{ stage_dir }}
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: deploy
+    mode: "0750"
+  loop:
+    - "{{ stage_dir }}"
+    - "{{ stage_dir }}/env"
+
+- name: Файлы окружения из репозитория (deploy/stage)  # noqa: risky-file-permissions — права выставляет задача ниже
+  ansible.builtin.copy:
+    src: /opt/warehouse-infra/src/lab7/deploy/stage/
+    dest: "{{ stage_dir }}/"
+    owner: root
+    group: deploy
+  # mode и directory_mode намеренно не задаём: recursive-copy применяет
+  # directory_mode и к существующим каталогам и «пинг-понгился» бы с задачей
+  # прав-исключений ниже. Права выставляет только она. Секретов здесь нет —
+  # они в env/*.j2.
+
+# bind-монтирование в контейнеры: postgres и nginx читают эти файлы сами (не docker)
+- name: Права-исключения для bind-mount (скрипты исполняемые, конфиги читаемые)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ stage_dir }}/deploy.sh", mode: "0750" }
+    - { path: "{{ stage_dir }}/verify.sh", mode: "0750" }
+    - { path: "{{ stage_dir }}/db", mode: "0755" }
+    - { path: "{{ stage_dir }}/db/initdb", mode: "0755" }
+    - { path: "{{ stage_dir }}/db/initdb/10-roles.sh", mode: "0755" }
+    - { path: "{{ stage_dir }}/nginx.conf", mode: "0644" }
+
+- name: ENV-файлы окружения из шаблонов (пароли — из Vault, root:deploy 640)
+  ansible.builtin.template:
+    src: "env/{{ item }}.j2"
+    dest: "{{ stage_dir }}/env/{{ item }}"
+    owner: root
+    group: deploy
+    mode: "0640"
+  loop: [db.env, app.env, migrate.env, registry.env]
+
+- name: "Параметры compose (.env: адрес реестра и тег образа)"
+  ansible.builtin.template:
+    src: compose-dotenv.j2
+    dest: "{{ stage_dir }}/.env"
+    owner: root
+    group: deploy
+    mode: "0640"
+
+- name: Вход в реестр wa-app01 (пользователь deploy)
+  become: true
+  become_user: deploy
+  community.docker.docker_login:
+    registry_url: "{{ registry_host }}"
+    username: "{{ vault_registry_user }}"
+    password: "{{ vault_registry_password }}"
+    reauthorize: false
+
+- name: Окружение staging запущено (образ только из реестра)
+  become: true
+  become_user: deploy
+  # CLI, а не модуль — как в роли app: холостой перезапуск одноразового
+  # migrate не считаем изменением (alembic upgrade head при актуальной схеме
+  # не меняет БД); дрейф ловим по остальным строкам вывода compose.
+  ansible.builtin.command:
+    cmd: docker compose up -d --pull missing
+    chdir: "{{ stage_dir }}"
+  register: stage_compose
+  # загрузка образов периодически обрывается по сети — повторяем
+  retries: 5
+  delay: 15
+  until: stage_compose.rc == 0
+  changed_when: >-
+    (stage_compose.stderr_lines | default([])
+      | select('match', '^\s*(Container|Network|Volume)\s+\S+\s+(Started|Created|Recreated|Restarted)\s*$')
+      | reject('search', 'migrate') | list | length > 0)
+    or (stage_compose.stderr_lines | default([])
+      | select('match', '^\s*\S+\s+Pulled\s*$') | list | length > 0)
+
+- name: Пользователь deploy не входит в группу sudo (минимальные права, п. 12)
+  ansible.builtin.command: id -nG deploy
+  changed_when: false
+  register: stage_deploy_groups
+  failed_when: "'sudo' in stage_deploy_groups.stdout.split()"

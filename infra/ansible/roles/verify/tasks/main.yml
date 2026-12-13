@@ -1,0 +1,36 @@
+# Роль verify (п. 10 задания): автоматическая проверка доступности приложения
+# после настройки. Выполняется на wa-ctrl01 (localhost) — запросы идут по сети
+# через Nginx обоих окружений, как у пользователя.
+
+- name: Приложение отвечает /healthz (prod и staging)
+  ansible.builtin.uri:
+    url: "http://{{ item.ip }}/healthz"
+    return_content: true
+  register: verify_health
+  retries: 18
+  delay: 10
+  until: verify_health.status == 200 and (verify_health.json.status | default('')) == 'ok'
+  loop:
+    - { env: prod, ip: "192.168.253.141" }
+    - { env: staging, ip: "192.168.253.143" }
+
+- name: /version сообщает тег развёрнутого образа
+  ansible.builtin.uri:
+    url: "http://{{ item.ip }}/version"
+    return_content: true
+  register: verify_version_info
+  loop:
+    - { env: prod, ip: "192.168.253.141" }
+    - { env: staging, ip: "192.168.253.143" }
+
+- name: Версии совпадают с тегом развёртывания
+  ansible.builtin.assert:
+    that:
+      - item.json.version == hostvars['wa-app01'].app_image_tag
+    fail_msg: "{{ item.item.env }}: /version сообщает «{{ item.json.version | default('?') }}», ожидался {{ hostvars['wa-app01'].app_image_tag }}"
+  loop: "{{ verify_version_info.results }}"
+
+- name: Итог проверки
+  ansible.builtin.debug:
+    msg: "OK: {{ item.item.env }} — {{ item.json.version }} ({{ item.json.revision }}, экземпляр {{ item.json.instance }})"
+  loop: "{{ verify_version_info.results }}"

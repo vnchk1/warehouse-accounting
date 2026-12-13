@@ -1,0 +1,7 @@
+- name: Применить registry-lan-guard
+  ansible.builtin.command: /usr/local/sbin/registry-lan-guard
+  changed_when: false   # правило идемпотентно (iptables -C перед -I)
+
+- name: Перечитать systemd (daemon-reload)
+  ansible.builtin.systemd:
+    daemon_reload: true

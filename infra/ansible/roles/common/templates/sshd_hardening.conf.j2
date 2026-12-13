@@ -1,0 +1,10 @@
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowUsers {{ admin_user }}{% for u in ssh_extra_allow_users %} {{ u }}{% endfor %}
+
+# Блок Match действует до конца файла, поэтому он последний.
+Match User root
+    Banner /etc/ssh/root-denied.txt
+    MaxAuthTries 0

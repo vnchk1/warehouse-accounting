@@ -1,0 +1,100 @@
+# Роль registry (wa-app01): локальный реестр образов registry:3 с htpasswd-входом.
+# 127.0.0.1:5000 — публикация с самой wa-app01; LAN-адрес — только для wa-stage01
+# (правило iptables DOCKER-USER, ufw опубликованные порты Docker не фильтрует).
+
+- name: Passlib для модуля htpasswd (bcrypt)
+  ansible.builtin.apt:
+    name: [python3-passlib]
+    state: present
+    lock_timeout: 300
+
+- name: Каталоги реестра
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ registry_dir }}", owner: root, group: root, mode: "0755" }
+    - { path: "{{ registry_dir }}/data", owner: "5000", group: "5000", mode: "0700" }
+    - { path: "{{ registry_dir }}/auth", owner: root, group: root, mode: "0755" }
+
+- name: Учётная запись публикации (bcrypt; на сервере хранится только хеш)
+  community.general.htpasswd:
+    path: "{{ registry_dir }}/auth/htpasswd"
+    name: "{{ vault_registry_user }}"
+    password: "{{ vault_registry_password }}"
+    crypt_scheme: bcrypt
+    owner: root
+    group: "5000"
+    mode: "0640"
+
+- name: Compose-файл реестра (закреплённые версия и дайджест)
+  ansible.builtin.copy:
+    src: compose.yaml
+    dest: "{{ registry_dir }}/compose.yaml"
+    mode: "0644"
+
+- name: "LAN-дополнение compose (шаблон: адрес wa-app01)"
+  ansible.builtin.template:
+    src: compose.lan.yaml.j2
+    dest: "{{ registry_dir }}/compose.lan.yaml"
+    mode: "0644"
+
+- name: Ограничение доступа к реестру из подсети (iptables DOCKER-USER)
+  ansible.builtin.template:
+    src: registry-lan-guard.j2
+    dest: /usr/local/sbin/registry-lan-guard
+    mode: "0755"
+  notify: Применить registry-lan-guard
+
+- name: Служба registry-lan-guard
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/registry-lan-guard.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Restrict registry LAN access to the staging host
+      After=docker.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/registry-lan-guard
+      [Install]
+      WantedBy=multi-user.target
+  notify: Перечитать systemd (daemon-reload)
+
+- name: Хендлеры применяются до запуска службы
+  ansible.builtin.meta: flush_handlers
+
+- name: Служба registry-lan-guard включена
+  ansible.builtin.service:
+    name: registry-lan-guard
+    enabled: true
+    state: started
+
+- name: Реестр запущен (compose pull + up)
+  community.docker.docker_compose_v2:
+    project_src: "{{ registry_dir }}"
+    files:
+      - compose.yaml
+      - compose.lan.yaml
+    pull: missing
+  # загрузка образов с mirror.gcr.io периодически обрывается (EOF) — повторяем
+  retries: 5
+  delay: 15
+  until: registry_compose is not failed
+  register: registry_compose
+
+- name: Вход в реестр для публикации образов с wa-app01 (localhost)
+  community.docker.docker_login:
+    registry_url: "127.0.0.1:5000"
+    username: "{{ vault_registry_user }}"
+    password: "{{ vault_registry_password }}"
+    reauthorize: false
+
+- name: Реестр отвечает и требует вход (401 без пароля)
+  ansible.builtin.uri:
+    url: http://127.0.0.1:5000/v2/
+    status_code: 401

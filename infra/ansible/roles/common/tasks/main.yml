@@ -1,0 +1,71 @@
+# Роль common: базовая настройка каждого узла ЛР7.
+# Пакеты, время, имена стенда, защита SSH, блокировка установочного user, ufw.
+
+- name: Базовые пакеты
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    lock_timeout: 300   # unattended-upgrades может держать dpkg-лок
+
+- name: Часовой пояс
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Имена узлов стенда в /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} стенд ЛР7"
+    block: |
+      {% for h in stand_hosts %}
+      {{ h.ip }} {{ h.name }}
+      {% endfor %}
+
+- name: Баннер отказа входа root
+  ansible.builtin.copy:
+    dest: /etc/ssh/root-denied.txt
+    content: "Root login is not available on this host.\n"
+    mode: "0644"
+
+- name: Защита SSH (шаблон; в sshd побеждает первое значение, 10-* раньше 50-cloud-init)
+  ansible.builtin.template:
+    src: sshd_hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Перезапуск sshd
+
+- name: Пароль root заблокирован
+  ansible.builtin.user:
+    name: root
+    password_lock: true
+
+- name: Пароль установочного пользователя user заблокирован
+  ansible.builtin.user:
+    name: user
+    password_lock: true
+
+- name: Отзыв sudo без пароля у установочного user (минимальные права, п. 12)
+  ansible.builtin.file:
+    path: /etc/sudoers.d/90-cloud-init-users
+    state: absent
+
+- name: "Firewall ufw: по умолчанию вход запрещён, исходящий разрешён"
+  community.general.ufw:
+    policy: "{{ item.policy }}"
+    direction: "{{ item.direction }}"
+  loop:
+    - { policy: deny, direction: incoming }
+    - { policy: allow, direction: outgoing }
+
+- name: "Firewall ufw: SSH только из подсети стенда"
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ stand_subnet }}"
+    port: "22"
+    proto: tcp
+    comment: SSH admin
+
+- name: Firewall ufw включён
+  community.general.ufw:
+    state: enabled

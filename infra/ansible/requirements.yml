@@ -1,0 +1,12 @@
+# Коллекции Ansible для стенда «Складской учёт».
+# Версии — те же, что установлены на control node (wa-ctrl01).
+# Установка: ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: ansible.posix
+    version: 1.5.4
+  - name: community.docker
+    version: 3.7.0
+  - name: community.general
+    version: 8.3.0
+  - name: community.postgresql
+    version: 3.3.0
