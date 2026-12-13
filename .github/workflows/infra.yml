@@ -23,10 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Ansible и ansible-lint из пакетов Ubuntu 24.04 (как на control node)
+      - name: ansible-lint той же версии, что на control node (Ansible — из образа runner)
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q ansible ansible-lint
+          # apt-ный ansible-core конфликтует с Ansible CLI из образа runner
+          # («CLI and python module versions do not match»), поэтому lint —
+          # через pipx в изолированное окружение; версия — как на wa-ctrl01
+          ansible --version | head -1
+          pipx install ansible-lint==6.17.2
+          ansible-lint --version | head -1
 
       - name: Пароль Vault из секрета (в git — только зашифрованные vault.yml, п. 9)
         working-directory: infra/ansible
