@@ -33,26 +33,22 @@ jobs:
           pipx install ansible-lint
           ansible-lint --version | head -1
 
-      - name: Пароль Vault из секрета (в git — только зашифрованные vault.yml, п. 9)
+      - name: Проверки Ansible (lint, синтаксис, секреты; п. 9 и 12)
         working-directory: infra/ansible
         run: |
+          # пароль Vault — из секрета репозитория, живёт только внутри шага
           umask 077
           printf '%s' "${{ secrets.INFRA_VAULT_PASSWORD }}" > .vault-password
           trap 'shred -u .vault-password' EXIT
 
-      - name: ansible-lint (требования к коду, п. 12)
-        working-directory: infra/ansible
-        run: ansible-lint site.yml bootstrap.yml
+          echo '== ansible-lint'
+          ansible-lint site.yml bootstrap.yml
 
-      - name: Синтаксис плейбуков
-        working-directory: infra/ansible
-        run: |
+          echo '== синтаксис плейбуков'
           ansible-playbook --syntax-check site.yml
           ansible-playbook --syntax-check bootstrap.yml
 
-      - name: Открытых секретов нет (п. 9)
-        working-directory: infra/ansible
-        run: |
+          echo '== открытых секретов нет'
           # определения vault_* должны жить только в зашифрованных vault.yml;
           # ссылки вида "{{ vault_... }}" в других файлах — норма
           ! grep -rnE 'vault_[a-z_]+: +[^{]' inventories/
