@@ -1,0 +1,89 @@
+# Роль postgres (wa-db01): PostgreSQL 16, база warehouse, роли wh_owner/wh_app,
+# доступ только с wa-app01 (pg_hba + ufw). Пароли ролей — из Ansible Vault;
+# задаются только при создании роли (повторный запуск их не трогает).
+
+- name: Пакеты PostgreSQL
+  ansible.builtin.apt:
+    name: ["postgresql-{{ pg_version }}", python3-psycopg2]
+    state: present
+    update_cache: true
+    lock_timeout: 300
+
+- name: Сетевые настройки сервера (шаблон)
+  ansible.builtin.template:
+    src: warehouse.conf.j2
+    dest: "/etc/postgresql/{{ pg_version }}/main/conf.d/10-warehouse.conf"
+    mode: "0644"
+  notify: Перезапуск postgresql
+
+- name: "Конфиг pg_hba.conf: база доступна только с сервера приложения"
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+    marker: "# warehouse-{mark}: база доступна только с сервера приложения"
+    block: |
+      host    {{ pg_db_name }}    wh_app      {{ pg_app_ip }}/32    scram-sha-256
+      host    {{ pg_db_name }}    wh_owner    {{ pg_app_ip }}/32    scram-sha-256
+  notify: Перезапуск postgresql
+
+- name: Служба postgresql включена и запущена
+  ansible.builtin.service:
+    name: postgresql
+    enabled: true
+    state: started
+
+# Дальше — под пользователем postgres (peer-аутентификация через сокет).
+- name: Проверка существования ролей
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    query: SELECT rolname FROM pg_roles WHERE rolname IN ('wh_owner', 'wh_app')
+  register: existing_roles
+  changed_when: false
+
+- name: Роль wh_owner (только при отсутствии — пароль из Vault не перезаписывается)
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: wh_owner
+    password: "{{ vault_pg_owner_password }}"
+  when: "'wh_owner' not in (existing_roles.query_result | map(attribute='rolname'))"
+
+- name: Роль wh_app (только при отсутствии)
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: wh_app
+    password: "{{ vault_pg_app_password }}"
+  when: "'wh_app' not in (existing_roles.query_result | map(attribute='rolname'))"
+
+- name: База warehouse (владелец wh_owner)
+  become_user: postgres
+  community.postgresql.postgresql_db:
+    name: "{{ pg_db_name }}"
+    owner: wh_owner
+
+# Права: идемпотентны по построению (GRANT/ALTER повторно применяют то же
+# состояние), поэтому changed не считаем — иначе каждый прогон был бы «грязным».
+- name: Минимальные права ролей и схемы public (п. 12)
+  become_user: postgres
+  community.postgresql.postgresql_query:
+    db: "{{ pg_db_name }}"
+    query: |
+      ALTER ROLE wh_owner NOSUPERUSER NOCREATEDB NOCREATEROLE;
+      ALTER ROLE wh_app   NOSUPERUSER NOCREATEDB NOCREATEROLE;
+      REVOKE ALL ON DATABASE {{ pg_db_name }} FROM PUBLIC;
+      GRANT CONNECT ON DATABASE {{ pg_db_name }} TO wh_app;
+      REVOKE ALL ON SCHEMA public FROM PUBLIC;
+      GRANT USAGE ON SCHEMA public TO wh_app;
+      GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wh_app;
+      GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO wh_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE wh_owner IN SCHEMA public
+          GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wh_app;
+      ALTER DEFAULT PRIVILEGES FOR ROLE wh_owner IN SCHEMA public
+          GRANT USAGE, SELECT ON SEQUENCES TO wh_app;
+  changed_when: false
+
+- name: "Firewall ufw: PostgreSQL только с wa-app01"
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ pg_app_ip }}"
+    port: "5432"
+    proto: tcp
+    comment: PostgreSQL from wa-app01

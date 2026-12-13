@@ -1,0 +1,57 @@
+# Инфраструктурный pipeline (ЛР7, п. 11): отдельная проверка кода Ansible
+# при любом его изменении. Применение к стенду — процесс CD с control node
+# (docs/INFRA.md): после слияния в master — run-site.sh на wa-ctrl01.
+
+name: Инфраструктура
+
+on:
+  push:
+    paths: ["infra/ansible/**", ".github/workflows/infra.yml"]
+  pull_request:
+    branches: [master]
+    paths: ["infra/ansible/**", ".github/workflows/infra.yml"]
+  workflow_dispatch:
+
+# Токен задания может только читать репозиторий
+permissions:
+  contents: read
+
+jobs:
+  infra-check:
+    name: Инфраструктурная проверка
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Ansible и ansible-lint из пакетов Ubuntu 24.04 (как на control node)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ansible ansible-lint
+
+      - name: Пароль Vault из секрета (в git — только зашифрованные vault.yml, п. 9)
+        working-directory: infra/ansible
+        run: |
+          umask 077
+          printf '%s' "${{ secrets.INFRA_VAULT_PASSWORD }}" > .vault-password
+          trap 'shred -u .vault-password' EXIT
+
+      - name: ansible-lint (требования к коду, п. 12)
+        working-directory: infra/ansible
+        run: ansible-lint site.yml bootstrap.yml
+
+      - name: Синтаксис плейбуков
+        working-directory: infra/ansible
+        run: |
+          ansible-playbook --syntax-check site.yml
+          ansible-playbook --syntax-check bootstrap.yml
+
+      - name: Открытых секретов нет (п. 9)
+        working-directory: infra/ansible
+        run: |
+          # определения vault_* должны жить только в зашифрованных vault.yml;
+          # ссылки вида "{{ vault_... }}" в других файлах — норма
+          ! grep -rnE 'vault_[a-z_]+: +[^{]' inventories/
+          for f in inventories/lab7/group_vars/*/vault.yml; do
+              head -1 "$f" | grep -q ANSIBLE_VAULT
+          done
+          echo "секреты хранятся только в Ansible Vault"

@@ -1,0 +1,20 @@
+# Роль audit (п. 12 задания): на узле не должно быть лишних listening-портов.
+# Разрешённый перечень — host_vars (allowed_ports).
+# Аудируем только сетевую экспозицию: слушатели на loopback (127.0.0.0/8, ::1)
+# недоступны извне и не считаются — это systemd-resolved (127.0.0.53/54:53)
+# и служебный gRPC containerd (127.0.0.1:<случайный>).
+# ВНИМАНИЕ: ss выводит «127.0.0.53%lo:53» — суффикс %lo ломает наивный фильтр
+# по «IP:», поэтому отсекаем весь 127.0.0.0/8 по префиксу адреса.
+
+- name: Открытые порты узла (конвейер ss/awk/grep/sed — одна команда чтения, ничего не меняет)
+  ansible.builtin.shell: set -o pipefail; ss -tlnH | awk '{print $4}' | grep -vE '^(127\.|\[?::1\]?[%:])' | sed 's/.*://' | sort -un
+  args:
+    executable: /bin/bash
+  changed_when: false
+  register: open_ports
+
+- name: Лишних портов нет
+  ansible.builtin.assert:
+    that: open_ports.stdout_lines is subset(allowed_ports | map('string') | list)
+    fail_msg: "Лишние открытые порты: {{ open_ports.stdout_lines }}; разрешены: {{ allowed_ports }}"
+    quiet: true

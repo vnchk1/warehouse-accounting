@@ -1,0 +1,45 @@
+# ЛР7: полная настройка стенда «Складской учёт» с wa-ctrl01.
+#   ./run-site.sh            — вся настройка (bootstrap сам, если машины чистые)
+#   ./run-site.sh --diff     — показать, что меняется (для демо восстановления)
+# Повторный запуск изменений не вносит (п. 7): ./check-idempotent.sh
+
+- name: Общая настройка всех узлов (пакеты, waadmin, SSH, firewall)
+  hosts: all
+  roles:
+    - common
+
+- name: Docker на узлах приложения и предэксплуатационного окружения
+  hosts: docker_hosts
+  roles:
+    - docker
+
+- name: PostgreSQL 16 на wa-db01
+  hosts: wa-db01
+  roles:
+    - postgres
+
+- name: Локальный реестр образов на wa-app01
+  hosts: wa-app01
+  roles:
+    - registry
+
+- name: Приложение prod на wa-app01 (образ, контейнеры, Nginx)
+  hosts: wa-app01
+  roles:
+    - app
+
+- name: Предэксплуатационное окружение staging на wa-stage01
+  hosts: wa-stage01
+  roles:
+    - stage
+
+- name: "Аудит открытых портов (п. 12: ничего лишнего)"
+  hosts: all
+  roles:
+    - audit
+
+- name: Проверка доступности приложения после настройки (п. 10)
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - verify

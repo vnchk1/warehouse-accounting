@@ -1,0 +1,22 @@
+# Роль docker: Docker CE (пакеты Ubuntu), Compose v2, зеркало Docker Hub
+# (Docker Hub с ВМ обрывается — mirror.gcr.io), небезопасный реестр стенда.
+
+- name: Пакеты Docker и Compose v2
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2, python3-docker]
+    state: present
+    update_cache: true
+    lock_timeout: 300
+
+- name: Настройки демона Docker (шаблон)
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  notify: Перезапуск docker
+
+- name: Служба docker включена и запущена
+  ansible.builtin.service:
+    name: docker
+    enabled: true
+    state: started

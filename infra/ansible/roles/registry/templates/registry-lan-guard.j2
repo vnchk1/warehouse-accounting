@@ -1,0 +1,6 @@
+#!/bin/bash
+# Сгенерировано Ansible (роль registry). Доступ к реестру из подсети стенда:
+# только с адреса предэксплуатационного окружения (ЛР6/ЛР7).
+set -euo pipefail
+iptables -C DOCKER-USER -p tcp -d {{ registry_lan_ip }} --dport 5000 ! -s {{ registry_allow_from }} -j DROP 2>/dev/null || \
+    iptables -I DOCKER-USER -p tcp -d {{ registry_lan_ip }} --dport 5000 ! -s {{ registry_allow_from }} -j DROP

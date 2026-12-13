@@ -1,0 +1,20 @@
+# Роль bootstrap: минимум на чистой машине, чтобы дальше работал waadmin.
+# Выполняется под установочным пользователем user (sudo NOPASSWD базового образа).
+
+- name: Python3 для Ansible (в базовом образе есть; ставим, если нет)
+  ansible.builtin.raw: sh -c 'command -v python3 >/dev/null || { apt-get update -q && apt-get install -y -q python3; }'
+  changed_when: false
+
+- name: Администратор waadmin (sudo — права root, adm — чтение журналов)
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    shell: /bin/bash
+    groups: [sudo, adm]
+    append: true
+    password: "{{ vault_waadmin_password | password_hash('sha512') }}"
+
+- name: Открытые ключи SSH администратора
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ lookup('file', item) }}"
+  loop: "{{ admin_ssh_key_files }}"

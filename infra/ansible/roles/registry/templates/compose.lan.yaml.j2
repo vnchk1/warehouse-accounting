@@ -1,0 +1,6 @@
+# Сгенерировано Ansible (роль registry): реестр слушает и LAN-адрес wa-app01.
+services:
+  registry:
+    ports:
+      - "127.0.0.1:5000:5000"
+      - "{{ registry_lan_ip }}:5000:5000"
