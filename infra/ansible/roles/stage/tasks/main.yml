@@ -69,6 +69,7 @@
     mode: "0640"
 
 - name: Вход в реестр wa-app01 (пользователь deploy)
+  become: true
   become_user: deploy
   community.docker.docker_login:
     registry_url: "{{ registry_host }}"
@@ -77,6 +78,7 @@
     reauthorize: false
 
 - name: Окружение staging запущено (образ только из реестра)
+  become: true
   become_user: deploy
   # CLI, а не модуль — как в роли app: холостой перезапуск одноразового
   # migrate не считаем изменением (alembic upgrade head при актуальной схеме
@@ -99,5 +101,5 @@
 - name: Пользователь deploy не входит в группу sudo (минимальные права, п. 12)
   ansible.builtin.command: id -nG deploy
   changed_when: false
-  register: deploy_groups
-  failed_when: "'sudo' in deploy_groups.stdout.split()"
+  register: stage_deploy_groups
+  failed_when: "'sudo' in stage_deploy_groups.stdout.split()"

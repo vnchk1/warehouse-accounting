@@ -11,10 +11,10 @@
   args:
     executable: /bin/bash
   changed_when: false
-  register: open_ports
+  register: audit_open_ports
 
 - name: Лишних портов нет
   ansible.builtin.assert:
-    that: open_ports.stdout_lines is subset(allowed_ports | map('string') | list)
-    fail_msg: "Лишние открытые порты: {{ open_ports.stdout_lines }}; разрешены: {{ allowed_ports }}"
+    that: audit_open_ports.stdout_lines is subset(allowed_ports | map('string') | list)
+    fail_msg: "Лишние открытые порты: {{ audit_open_ports.stdout_lines }}; разрешены: {{ allowed_ports }}"
     quiet: true

@@ -33,27 +33,31 @@
 
 # Дальше — под пользователем postgres (peer-аутентификация через сокет).
 - name: Проверка существования ролей
+  become: true
   become_user: postgres
   community.postgresql.postgresql_query:
     query: SELECT rolname FROM pg_roles WHERE rolname IN ('wh_owner', 'wh_app')
-  register: existing_roles
+  register: postgres_existing_roles
   changed_when: false
 
 - name: Роль wh_owner (только при отсутствии — пароль из Vault не перезаписывается)
+  become: true
   become_user: postgres
   community.postgresql.postgresql_user:
     name: wh_owner
     password: "{{ vault_pg_owner_password }}"
-  when: "'wh_owner' not in (existing_roles.query_result | map(attribute='rolname'))"
+  when: "'wh_owner' not in (postgres_existing_roles.query_result | map(attribute='rolname'))"
 
 - name: Роль wh_app (только при отсутствии)
+  become: true
   become_user: postgres
   community.postgresql.postgresql_user:
     name: wh_app
     password: "{{ vault_pg_app_password }}"
-  when: "'wh_app' not in (existing_roles.query_result | map(attribute='rolname'))"
+  when: "'wh_app' not in (postgres_existing_roles.query_result | map(attribute='rolname'))"
 
 - name: База warehouse (владелец wh_owner)
+  become: true
   become_user: postgres
   community.postgresql.postgresql_db:
     name: "{{ pg_db_name }}"
@@ -62,6 +66,7 @@
 # Права: идемпотентны по построению (GRANT/ALTER повторно применяют то же
 # состояние), поэтому changed не считаем — иначе каждый прогон был бы «грязным».
 - name: Минимальные права ролей и схемы public (п. 12)
+  become: true
   become_user: postgres
   community.postgresql.postgresql_query:
     db: "{{ pg_db_name }}"

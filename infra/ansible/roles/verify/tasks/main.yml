@@ -6,10 +6,10 @@
   ansible.builtin.uri:
     url: "http://{{ item.ip }}/healthz"
     return_content: true
-  register: health
+  register: verify_health
   retries: 18
   delay: 10
-  until: health.status == 200 and (health.json.status | default('')) == 'ok'
+  until: verify_health.status == 200 and (verify_health.json.status | default('')) == 'ok'
   loop:
     - { env: prod, ip: "192.168.253.141" }
     - { env: staging, ip: "192.168.253.143" }
@@ -18,7 +18,7 @@
   ansible.builtin.uri:
     url: "http://{{ item.ip }}/version"
     return_content: true
-  register: version_info
+  register: verify_version_info
   loop:
     - { env: prod, ip: "192.168.253.141" }
     - { env: staging, ip: "192.168.253.143" }
@@ -28,9 +28,9 @@
     that:
       - item.json.version == hostvars['wa-app01'].app_image_tag
     fail_msg: "{{ item.item.env }}: /version сообщает «{{ item.json.version | default('?') }}», ожидался {{ hostvars['wa-app01'].app_image_tag }}"
-  loop: "{{ version_info.results }}"
+  loop: "{{ verify_version_info.results }}"
 
 - name: Итог проверки
   ansible.builtin.debug:
     msg: "OK: {{ item.item.env }} — {{ item.json.version }} ({{ item.json.revision }}, экземпляр {{ item.json.instance }})"
-  loop: "{{ version_info.results }}"
+  loop: "{{ verify_version_info.results }}"

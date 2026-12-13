@@ -8,7 +8,7 @@
     src: /opt/warehouse-infra/lab7.tar.gz
     dest: /tmp/lab7.tar.gz
     mode: "0644"
-  register: src_archive
+  register: app_src_archive
 
 - name: Каталог приложения уже развёрнут?
   ansible.builtin.stat:
@@ -27,7 +27,7 @@
     dest: "{{ app_dir }}"
     remote_src: true
     extra_opts: [--strip-components=1]
-  when: src_archive.changed or not app_dir_stat.stat.exists
+  when: app_src_archive.changed or not app_dir_stat.stat.exists
 
 - name: ENV-файлы контейнеров из шаблонов (пароли — из Vault, права 640)
   ansible.builtin.template:
@@ -52,12 +52,12 @@
 - name: Базовый образ сборки (закреплённый FROM, заранее и с повторами)
   # timeout: при зависшем соединении pull не отвечает — без таймаута таск висит вечно.
   ansible.builtin.command: "timeout 300 docker pull {{ app_base_image }}"
-  register: base_pull
-  changed_when: "'Downloaded newer image' in base_pull.stdout"
+  register: app_base_pull
+  changed_when: "'Downloaded newer image' in app_base_pull.stdout"
   retries: 5
   delay: 15
-  until: base_pull.rc == 0
-  when: src_archive.changed or app_image.images | length == 0
+  until: app_base_pull.rc == 0
+  when: app_src_archive.changed or app_image.images | length == 0
 
 - name: Сборка образа (только при новых исходниках или отсутствии образа)
   community.docker.docker_image:
@@ -70,7 +70,7 @@
       args:
         VERSION: "{{ app_image_tag }}"
         REVISION: "{{ app_revision }}"
-  when: src_archive.changed or app_image.images | length == 0
+  when: app_src_archive.changed or app_image.images | length == 0
 
 - name: Публикация образа в локальный реестр (только вслед за сборкой)
   community.docker.docker_image:
@@ -80,7 +80,7 @@
     push: true
     source: local
     force_tag: true
-  when: src_archive.changed or app_image.images | length == 0
+  when: app_src_archive.changed or app_image.images | length == 0
 
 - name: Окружение prod запущено (compose up)
   # CLI, а не модуль: migrate — одноразовый контейнер (alembic upgrade head),
