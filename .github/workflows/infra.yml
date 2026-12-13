@@ -33,6 +33,10 @@ jobs:
           pipx install ansible-lint
           ansible-lint --version | head -1
 
+      - name: Коллекции Ansible (версии — как на control node)
+        working-directory: infra/ansible
+        run: ansible-galaxy collection install -r requirements.yml
+
       - name: Проверки Ansible (lint, синтаксис, секреты; п. 9 и 12)
         working-directory: infra/ansible
         run: |
