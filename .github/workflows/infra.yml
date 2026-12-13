@@ -23,13 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: ansible-lint той же версии, что на control node (Ansible — из образа runner)
+      - name: ansible-lint через pipx (изолированно от Ansible CLI образа runner)
         run: |
-          # apt-ный ansible-core конфликтует с Ansible CLI из образа runner
-          # («CLI and python module versions do not match»), поэтому lint —
-          # через pipx в изолированное окружение; версия — как на wa-ctrl01
+          # apt-ный ansible-core конфликтует с CLI из образа («CLI and python
+          # module versions do not match»), а старый lint 6.17.2 несовместим с
+          # ansible-core 2.21 образа (нет ansible.parsing.yaml.constructor).
+          # pipx ставит lint в своё окружение вместе с согласованным ansible-core
           ansible --version | head -1
-          pipx install ansible-lint==6.17.2
+          pipx install ansible-lint
           ansible-lint --version | head -1
 
       - name: Пароль Vault из секрета (в git — только зашифрованные vault.yml, п. 9)
