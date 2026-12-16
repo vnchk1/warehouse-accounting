@@ -73,7 +73,15 @@ def test_run_command(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
     calls: list[dict[str, Any]] = []
     monkeypatch.setattr(uvicorn, "run", lambda app, **options: calls.append(options))
     main.main()
-    assert calls == [{"host": "127.0.0.1", "port": 8000, "reload": True}]
+    assert calls == [
+        {
+            "host": "127.0.0.1",
+            "port": 8000,
+            "reload": True,
+            "access_log": False,
+            "log_config": main.observability.LOG_CONFIG,
+        }
+    ]
     output = capsys.readouterr().out
     assert "База данных:" in output and ":***@" in output
 

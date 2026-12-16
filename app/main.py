@@ -107,9 +107,12 @@ def wants_json(request: Request) -> bool:
 
 def json_error(request: Request, payload: dict[str, Any], status_code: int) -> JSONResponse:
     """Связывает видимую ошибку API с журналом через тот же идентификатор запроса."""
+    # Необработанное исключение возвращается ServerErrorMiddleware снаружи HTTP middleware,
+    # поэтому заголовок нужно поставить здесь, а не только на обычном ответе.
     return JSONResponse(
         {**payload, "request_id": getattr(request.state, "request_id", "-")},
         status_code=status_code,
+        headers={"X-Request-ID": getattr(request.state, "request_id", "-")},
     )
 
 
