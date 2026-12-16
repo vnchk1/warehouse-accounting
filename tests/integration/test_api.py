@@ -714,6 +714,7 @@ def test_unexpected_error_is_hidden(
         response = client.get(f"{V1}/suppliers")
         assert response.status_code == 500
         assert error_of(response)["code"] == "INTERNAL_ERROR"
+        assert response.json()["request_id"] == response.headers["X-Request-ID"]
         assert "подробности" not in response.text  # пользователю — общее сообщение
         page = client.get("/suppliers")
         assert page.status_code == 500

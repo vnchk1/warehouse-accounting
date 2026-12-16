@@ -1,0 +1,38 @@
+groups:
+  - name: warehouse-availability
+    rules:
+      - alert: WarehouseUnavailable
+        expr: up{job=~"warehouse-prod|warehouse-stage"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: 'Приложение недоступно: {{ "{{" }} $labels.job {{ "}}" }}'
+          description: "Prometheus не получает метрики приложения более 30 секунд."
+      - alert: WarehouseHighErrorRate
+        expr: sum(rate(warehouse_http_errors_total[5m])) / clamp_min(sum(rate(warehouse_http_requests_total[5m])), 1) > 0.05
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Доля ошибок HTTP 5xx превышает 5%"
+      - alert: WarehouseDatabaseUnavailable
+        expr: warehouse_database_up{job="warehouse-prod"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "База данных контейнерного prod недоступна"
+          description: "Приложение не выполняет контрольный SELECT 1 более 15 секунд."
+  - name: warehouse-infrastructure
+    rules:
+      - alert: PostgreSQLUnavailable
+        expr: pg_up == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: 'PostgreSQL недоступен на {{ "{{" }} $labels.instance {{ "}}" }}'
+          description: "postgres_exporter не подтверждает доступность базы более 15 секунд."
+      - alert: HostDiskSpaceLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}) < 0.10
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: 'На {{ "{{" }} $labels.instance {{ "}}" }} осталось менее 10% диска'

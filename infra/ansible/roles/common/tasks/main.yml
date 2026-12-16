@@ -1,4 +1,4 @@
-# Роль common: базовая настройка каждого узла ЛР7.
+# Роль common: базовая настройка каждого узла ЛР8.
 # Пакеты, время, имена стенда, защита SSH, блокировка установочного user, ufw.
 
 - name: Базовые пакеты
@@ -15,7 +15,7 @@
 - name: Имена узлов стенда в /etc/hosts
   ansible.builtin.blockinfile:
     path: /etc/hosts
-    marker: "# {mark} стенд ЛР7"
+    marker: "# {mark} стенд ЛР8"
     block: |
       {% for h in stand_hosts %}
       {{ h.ip }} {{ h.name }}
@@ -66,6 +66,15 @@
     proto: tcp
     comment: SSH admin
 
-- name: Firewall ufw включён
-  community.general.ufw:
-    state: enabled
+- name: Firewall ufw включён в конфигурации
+  ansible.builtin.replace:
+    path: /etc/ufw/ufw.conf
+    regexp: "^ENABLED=.*$"
+    replace: "ENABLED=yes"
+  notify: Перезапуск ufw
+
+- name: Служба firewall ufw включена и запущена
+  ansible.builtin.systemd:
+    name: ufw
+    enabled: true
+    state: started

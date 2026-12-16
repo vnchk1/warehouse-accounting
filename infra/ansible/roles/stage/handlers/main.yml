@@ -1,0 +1,17 @@
+- name: Проверка конфигурации nginx staging
+  become: true
+  become_user: deploy
+  ansible.builtin.command:
+    cmd: docker compose exec -T nginx nginx -t
+    chdir: "{{ stage_dir }}"
+  listen: Применить конфигурацию nginx staging
+  changed_when: false
+
+- name: Перезапуск nginx staging
+  become: true
+  become_user: deploy
+  ansible.builtin.command:
+    cmd: docker compose restart nginx
+    chdir: "{{ stage_dir }}"
+  listen: Применить конфигурацию nginx staging
+  changed_when: true

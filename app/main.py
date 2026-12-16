@@ -13,9 +13,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import db, web
+from app import db, observability, web
 from app.api import router as api_router
 from app.config import get_settings, hide_password, instance_id
+from app.observability import install_observability, log_event, metrics
 from app.rules import AppError
 from app.web import router as web_router
 
@@ -32,11 +33,18 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     if not db.is_configured():  # в тестах подключение настраивается заранее
         db.setup()
     server_log.info("Экземпляр %s запущен", instance_id())
+    metrics.build.info(
+        {"version": get_settings().app_version, "revision": get_settings().app_revision}
+    )
+    metrics.ready.set(1)
+    log_event("Приложение запущено", "application_started")
     yield
+    metrics.ready.set(0)
     # Сюда uvicorn приходит по SIGTERM (docker stop) после того, как перестал принимать
     # новые соединения и дождался завершения начатых запросов.
     db.dispose()
     server_log.info("Экземпляр %s остановлен, соединения с базой закрыты", instance_id())
+    log_event("Приложение остановлено", "application_stopped")
 
 
 app = FastAPI(
@@ -50,6 +58,7 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
 app.include_router(api_router)
 app.include_router(web_router)
+install_observability(app)
 
 
 @app.middleware("http")
@@ -64,6 +73,7 @@ async def add_instance_header(request: Request, call_next: Any) -> Response:
 def healthz() -> Response:
     """Состояние приложения, доступность базы данных и идентификатор экземпляра."""
     database_ok = db.database_is_available()
+    observability.set_database_state(database_ok)
     return JSONResponse(
         {
             "status": "ok" if database_ok else "degraded",
@@ -95,11 +105,19 @@ def wants_json(request: Request) -> bool:
     return request.url.path.startswith(("/api/", "/healthz", "/version"))
 
 
+def json_error(request: Request, payload: dict[str, Any], status_code: int) -> JSONResponse:
+    """Связывает видимую ошибку API с журналом через тот же идентификатор запроса."""
+    return JSONResponse(
+        {**payload, "request_id": getattr(request.state, "request_id", "-")},
+        status_code=status_code,
+    )
+
+
 @app.exception_handler(AppError)
 async def handle_app_error(request: Request, error: AppError) -> Response:
     """Ошибки предметной области: понятное сообщение вместо трассировки."""
     if wants_json(request):
-        return JSONResponse(error.payload(), status_code=error.status)
+        return json_error(request, error.payload(), error.status)
     if error.status == 401:
         return RedirectResponse("/login", status_code=303)
     return web.page(
@@ -118,7 +136,7 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
     fields = [".".join(str(part) for part in item["loc"][1:]) for item in error.errors()]
     message = "Некорректные данные запроса: " + ", ".join(field for field in fields if field)
     if wants_json(request):
-        return JSONResponse({"error": {"code": "BAD_REQUEST", "message": message}}, status_code=422)
+        return json_error(request, {"error": {"code": "BAD_REQUEST", "message": message}}, 422)
     return web.page(
         request, "error.html", status_code=422, status=422, error_message=message, rule=None
     )
@@ -127,12 +145,17 @@ async def handle_validation_error(request: Request, error: RequestValidationErro
 @app.exception_handler(Exception)
 async def handle_unexpected_error(request: Request, error: Exception) -> Response:
     """Непредвиденная ошибка: пользователю — общее сообщение, подробности — в журнал."""
-    logger.exception("Необработанная ошибка при обработке %s", request.url.path)
+    logger.exception(
+        "Необработанная ошибка приложения",
+        extra={
+            "event_type": "unhandled_error",
+            "operation": f"{request.method} {observability.operation_name(request)}",
+            "result": "error",
+        },
+    )
     message = "Внутренняя ошибка приложения. Повторите операцию позднее."
     if wants_json(request):
-        return JSONResponse(
-            {"error": {"code": "INTERNAL_ERROR", "message": message}}, status_code=500
-        )
+        return json_error(request, {"error": {"code": "INTERNAL_ERROR", "message": message}}, 500)
     return web.page(
         request, "error.html", status_code=500, status=500, error_message=message, rule=None
     )
@@ -144,7 +167,14 @@ def main() -> Any:
 
     settings = get_settings()
     print(f"База данных: {hide_password(settings.database_url)}")  # noqa: T201 — сообщение при запуске
-    uvicorn.run("app.main:app", host=settings.app_host, port=settings.app_port, reload=True)
+    uvicorn.run(
+        "app.main:app",
+        host=settings.app_host,
+        port=settings.app_port,
+        reload=True,
+        access_log=False,
+        log_config=observability.LOG_CONFIG,
+    )
 
 
 if __name__ == "__main__":

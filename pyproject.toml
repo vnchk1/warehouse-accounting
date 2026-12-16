@@ -18,6 +18,7 @@ dependencies = [
     "jinja2==3.1.6",
     "python-multipart==0.0.32",
     "sqlalchemy==2.0.54",
+    "prometheus-client==0.24.1",
     "psycopg[binary]==3.3.6",
     "alembic==1.19.2",
     "argon2-cffi==25.1.0",

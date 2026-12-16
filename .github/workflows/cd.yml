@@ -48,7 +48,7 @@ jobs:
     environment: staging
     timeout-minutes: 15
     env:
-      STAGING_HOST: 192.168.253.132
+      STAGING_HOST: 192.168.253.153
       STAGING_USER: deploy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -5,8 +5,8 @@
 
 - name: Архив исходников с control node
   ansible.builtin.copy:
-    src: /opt/warehouse-infra/lab7.tar.gz
-    dest: /tmp/lab7.tar.gz
+    src: /opt/warehouse-infra/lab8.tar.gz
+    dest: /tmp/lab8.tar.gz
     mode: "0644"
   register: app_src_archive
 
@@ -23,11 +23,12 @@
 
 - name: Исходники -> {{ app_dir }}
   ansible.builtin.unarchive:
-    src: /tmp/lab7.tar.gz
+    src: /tmp/lab8.tar.gz
     dest: "{{ app_dir }}"
     remote_src: true
     extra_opts: [--strip-components=1]
   when: app_src_archive.changed or not app_dir_stat.stat.exists
+  notify: Применить конфигурацию nginx
 
 - name: ENV-файлы контейнеров из шаблонов (пароли — из Vault, права 640)
   ansible.builtin.template:

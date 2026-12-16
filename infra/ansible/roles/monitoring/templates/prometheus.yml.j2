@@ -1,0 +1,27 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+scrape_configs:
+  - job_name: nodes
+    static_configs:
+      - targets: [192.168.253.150:9100, 192.168.253.151:9100, 192.168.253.152:9100, 192.168.253.153:9100]
+  - job_name: cadvisor
+    static_configs:
+      - targets: [192.168.253.151:8080, 192.168.253.153:8080]
+  - job_name: postgres
+    static_configs:
+      - targets: [192.168.253.152:9187]
+  - job_name: warehouse-prod
+    metrics_path: /metrics
+    static_configs:
+      - targets: [192.168.253.151:80]
+        labels: { environment: prod }
+  - job_name: warehouse-stage
+    metrics_path: /metrics
+    static_configs:
+      - targets: [192.168.253.153:80]
+        labels: { environment: staging }

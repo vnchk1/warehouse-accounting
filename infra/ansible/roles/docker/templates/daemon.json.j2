@@ -1,4 +1,4 @@
 {
   "registry-mirrors": ["https://mirror.gcr.io"],
-  "insecure-registries": {{ docker_insecure_registries | to_json }}
+  "insecure-registries": {{ (docker_insecure_registries | default([])) | to_json }}
 }

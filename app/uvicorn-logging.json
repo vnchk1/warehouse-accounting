@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "filters": {
+    "request_context": {"()": "app.observability.RequestContextFilter"}
+  },
+  "formatters": {
+    "json": {"()": "app.observability.JsonFormatter"}
+  },
+  "handlers": {
+    "stdout": {
+      "class": "logging.StreamHandler",
+      "stream": "ext://sys.stdout",
+      "formatter": "json",
+      "filters": ["request_context"]
+    }
+  },
+  "loggers": {
+    "root": {"level": "INFO", "handlers": ["stdout"]},
+    "uvicorn": {"level": "INFO", "handlers": ["stdout"], "propagate": false},
+    "uvicorn.error": {"level": "INFO", "handlers": ["stdout"], "propagate": false},
+    "uvicorn.access": {"level": "WARNING", "handlers": ["stdout"], "propagate": false}
+  }
+}

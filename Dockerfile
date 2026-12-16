@@ -72,4 +72,5 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=3 \
 # Форма exec (JSON-массив): uvicorn — процесс PID 1 и сам получает сигнал остановки
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
      "--proxy-headers", "--forwarded-allow-ips", "*", \
-     "--timeout-graceful-shutdown", "15", "--no-server-header"]
+     "--timeout-graceful-shutdown", "15", "--no-server-header", "--no-access-log", \
+     "--log-config", "/app/app/uvicorn-logging.json"]

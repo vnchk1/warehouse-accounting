@@ -106,6 +106,7 @@ lint:  ## исправить форматирование и простые за
 
 policy:  ## правила проекта: версии, запрет пропуска тестов и исключений без причины
 	$(PY) tools/policy.py
+	$(PY) tools/observability_policy.py
 
 format-check:  ## проверка форматирования кода (ruff format)
 	$(VENV)/bin/ruff format --check $(CODE)

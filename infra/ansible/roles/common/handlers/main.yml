@@ -2,3 +2,8 @@
   ansible.builtin.service:
     name: ssh
     state: restarted
+
+- name: Перезапуск ufw
+  ansible.builtin.systemd:
+    name: ufw
+    state: restarted

@@ -1,8 +1,8 @@
 # Окружение prod (wa-app01, wa-db01) — не секреты.
 # Тег соответствует формату deploy.sh (\d+.\d+.\d+-[0-9a-f]{12}).
-app_image_tag: "0.1.0-1ab700000001"
-app_revision: "lab7-ansible"
-# Базовый образ сборки — в точности как FROM в Dockerfile labs/lab7 (версия + sha256).
+app_image_tag: "0.1.0-1ab800000001"
+app_revision: "lab8-ansible"
+# Базовый образ сборки — в точности как FROM в Dockerfile labs/lab8 (версия + sha256).
 # Тянем явно перед сборкой: pull через dockerd надёжен, а BuildKit на свежей ВМ
 # мог зависнуть на резолве дайджеста через зеркало (инцидент прогона 0170).
 app_base_image: "python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"

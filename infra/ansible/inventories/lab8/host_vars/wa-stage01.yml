@@ -1,5 +1,5 @@
 # wa-stage01: предэксплуатационное окружение.
-allowed_ports: [22, 80]
-docker_insecure_registries: ["192.168.253.141:5000"]
+allowed_ports: [22, 80, 8080, 9100]
+docker_insecure_registries: ["192.168.253.151:5000"]
 ssh_extra_allow_users: [deploy]   # учётная запись CD (без sudo, группа docker)
 stage_dir: /srv/warehouse-stage

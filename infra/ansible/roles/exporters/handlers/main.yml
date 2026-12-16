@@ -1,0 +1,4 @@
+- name: Перезапуск postgres exporter
+  ansible.builtin.service:
+    name: prometheus-postgres-exporter
+    state: restarted
