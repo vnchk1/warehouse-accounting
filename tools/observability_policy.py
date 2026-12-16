@@ -54,7 +54,13 @@ def main() -> None:
     rules = yaml.safe_load(Template(rules_source).render())
     alerts = {rule["alert"] for group in rules["groups"] for rule in group["rules"]}
     require(
-        {"WarehouseUnavailable", "WarehouseHighErrorRate", "WarehouseDatabaseUnavailable", "PostgreSQLUnavailable"} <= alerts,
+        {
+            "WarehouseUnavailable",
+            "WarehouseHighErrorRate",
+            "WarehouseDatabaseUnavailable",
+            "PostgreSQLUnavailable",
+        }
+        <= alerts,
         "В Prometheus отсутствует обязательное правило",
     )
 

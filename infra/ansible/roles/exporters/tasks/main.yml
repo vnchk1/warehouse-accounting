@@ -67,10 +67,10 @@
     name: gcr.io/cadvisor/cadvisor:v0.49.2
     source: pull
   when: inventory_hostname in ["wa-app01", "wa-stage01"]
-  register: cadvisor_image
+  register: exporters_cadvisor_image
   retries: 5
   delay: 15
-  until: cadvisor_image is succeeded
+  until: exporters_cadvisor_image is succeeded
 
 - name: Контейнер cAdvisor
   community.docker.docker_container:

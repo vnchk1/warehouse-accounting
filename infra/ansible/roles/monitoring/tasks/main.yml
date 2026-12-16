@@ -70,16 +70,16 @@
   ansible.builtin.uri:
     url: http://127.0.0.1:9090/-/ready
     status_code: 200
-  register: prometheus_ready
+  register: monitoring_prometheus_ready
   retries: 12
   delay: 5
-  until: prometheus_ready.status == 200
+  until: monitoring_prometheus_ready.status == 200
 
 - name: Grafana готова
   ansible.builtin.uri:
     url: http://127.0.0.1:3000/api/health
     status_code: 200
-  register: grafana_ready
+  register: monitoring_grafana_ready
   retries: 12
   delay: 5
-  until: grafana_ready.status == 200
+  until: monitoring_grafana_ready.status == 200
