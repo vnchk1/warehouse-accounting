@@ -1,0 +1,13 @@
+- name: Проверка конфигурации nginx
+  ansible.builtin.command:
+    cmd: docker compose exec -T nginx nginx -t
+    chdir: "{{ app_dir }}"
+  listen: Применить конфигурацию nginx
+  changed_when: false
+
+- name: Перезапуск nginx
+  ansible.builtin.command:
+    cmd: docker compose restart nginx
+    chdir: "{{ app_dir }}"
+  listen: Применить конфигурацию nginx
+  changed_when: true

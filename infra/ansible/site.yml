@@ -1,4 +1,4 @@
-# ЛР7: полная настройка стенда «Складской учёт» с wa-ctrl01.
+# ЛР8: полная настройка стенда «Складской учёт» с wa-ctrl01.
 #   ./run-site.sh            — вся настройка (bootstrap сам, если машины чистые)
 #   ./run-site.sh --diff     — показать, что меняется (для демо восстановления)
 # Повторный запуск изменений не вносит (п. 7): ./check-idempotent.sh
@@ -18,6 +18,11 @@
   roles:
     - postgres
 
+- name: Экспортеры узлов, контейнеров и PostgreSQL
+  hosts: all
+  roles:
+    - exporters
+
 - name: Локальный реестр образов на wa-app01
   hosts: wa-app01
   roles:
@@ -32,6 +37,11 @@
   hosts: wa-stage01
   roles:
     - stage
+
+- name: Prometheus и Grafana на control node
+  hosts: monitoring
+  roles:
+    - monitoring
 
 - name: "Аудит открытых портов (п. 12: ничего лишнего)"
   hosts: all

@@ -1,0 +1,105 @@
+# Метрики узлов, контейнеров и PostgreSQL.
+
+- name: Prometheus node exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+    lock_timeout: 300
+
+- name: Node exporter запущен
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
+
+- name: Node exporter доступен только monitoring
+  community.general.ufw:
+    rule: allow
+    from_ip: "192.168.253.150"
+    port: "9100"
+    proto: tcp
+    comment: Prometheus node metrics
+
+- name: Node exporter на wa-ctrl01 доступен из контейнера Prometheus
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ monitoring_container_subnet }}"
+    port: "9100"
+    proto: tcp
+    comment: Prometheus container node metrics
+  when: inventory_hostname == "wa-ctrl01"
+
+- name: PostgreSQL exporter
+  ansible.builtin.apt:
+    name: prometheus-postgres-exporter
+    state: present
+    lock_timeout: 300
+  when: inventory_hostname == "wa-db01"
+
+- name: PostgreSQL exporter DSN из Vault
+  ansible.builtin.template:
+    src: postgres-exporter.env.j2
+    dest: /etc/default/prometheus-postgres-exporter
+    mode: "0640"
+  when: inventory_hostname == "wa-db01"
+  notify: Перезапуск postgres exporter
+  no_log: true
+
+- name: PostgreSQL exporter запущен
+  ansible.builtin.service:
+    name: prometheus-postgres-exporter
+    enabled: true
+    state: started
+  when: inventory_hostname == "wa-db01"
+
+- name: PostgreSQL exporter доступен только monitoring
+  community.general.ufw:
+    rule: allow
+    from_ip: "192.168.253.150"
+    port: "9187"
+    proto: tcp
+    comment: Prometheus PostgreSQL metrics
+  when: inventory_hostname == "wa-db01"
+
+- name: Образ cAdvisor
+  community.docker.docker_image:
+    name: gcr.io/cadvisor/cadvisor:v0.49.2
+    source: pull
+  when: inventory_hostname in ["wa-app01", "wa-stage01"]
+  register: exporters_cadvisor_image
+  retries: 5
+  delay: 15
+  until: exporters_cadvisor_image is succeeded
+
+- name: Контейнер cAdvisor
+  community.docker.docker_container:
+    name: cadvisor
+    image: gcr.io/cadvisor/cadvisor:v0.49.2
+    restart_policy: unless-stopped
+    published_ports: ["8080:8080"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    command: --housekeeping_interval=10s --docker_only=true
+  when: inventory_hostname in ["wa-app01", "wa-stage01"]
+
+- name: Доступ к cAdvisor разрешён с monitoring
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    source: "192.168.253.150"
+    destination_port: "8080"
+    jump: ACCEPT
+  when: inventory_hostname in ["wa-app01", "wa-stage01"]
+
+- name: Доступ к cAdvisor закрыт для остальных
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    destination_port: "8080"
+    jump: DROP
+  when: inventory_hostname in ["wa-app01", "wa-stage01"]

@@ -75,7 +75,7 @@ material_id=$(json_value id <<<"$result")
 ok "материал создан (id $material_id)"
 
 result=$(post /receipts \
-    "{\"receipt_date\": \"$(date +%F)\", \"supplier_id\": $supplier_id, \"invoice_number\": \"CD-$stamp\"}")
+    "{\"receipt_date\": \"$(date -u +%F)\", \"supplier_id\": $supplier_id, \"invoice_number\": \"CD-$stamp\"}")
 receipt_id=$(json_value id <<<"$result")
 post "/receipts/$receipt_id/items" "{\"material_id\": $material_id, \"quantity\": \"1\", \"price\": \"100\"}" >/dev/null
 ok "поступление оприходовано (id $receipt_id, накладная CD-$stamp)"

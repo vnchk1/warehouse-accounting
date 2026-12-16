@@ -62,7 +62,7 @@ services:
   # Миграции (роль wh_owner) и начальные данные (роль wh_app); завершается
   # после выполнения. Экземпляры app запускаются только после успешного завершения.
   migrate:
-    image: ${REGISTRY:-192.168.253.130:5000}/warehouse-app:${APP_IMAGE_TAG:?тег образа обязателен — deploy.sh <тег>}
+    image: ${REGISTRY:-192.168.253.151:5000}/warehouse-app:${APP_IMAGE_TAG:?тег образа обязателен — deploy.sh <тег>}
     <<: *hardening
     read_only: true
     restart: "no"
@@ -84,7 +84,7 @@ services:
     logging: *logging
 
   app:
-    image: ${REGISTRY:-192.168.253.130:5000}/warehouse-app:${APP_IMAGE_TAG:?тег образа обязателен — deploy.sh <тег>}
+    image: ${REGISTRY:-192.168.253.151:5000}/warehouse-app:${APP_IMAGE_TAG:?тег образа обязателен — deploy.sh <тег>}
     <<: *hardening
     read_only: true
     tmpfs:

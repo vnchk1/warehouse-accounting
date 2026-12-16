@@ -14,6 +14,8 @@
 - Контейнеры, Nginx и несколько экземпляров — [docs/CONTAINERS.md](docs/CONTAINERS.md)
 - Непрерывная интеграция (CI), публикация образа, защита приёмки — [docs/CI.md](docs/CI.md)
 - Непрерывное развертывание (CD), проверка релиза — [docs/CD.md](docs/CD.md)
+- Наблюдаемость, журналы и метрики — [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
+- Диагностика и восстановление — [docs/RECOVERY.md](docs/RECOVERY.md)
 
 ## Быстрый старт (Linux, WSL2)
 
@@ -225,3 +227,4 @@ Dockerfile, .dockerignore, compose.yaml, requirements.lock   образ и ок�
 | `/docs` | Описание API |
 | `/healthz` | Проверка работоспособности и идентификатор экземпляра (`instance`) |
 | `/version` | Версия и коммит работающей сборки (проверка релиза, ЛР6) |
+| `/metrics` | Метрики Prometheus; через Nginx доступен только monitoring-узлу (ЛР8) |

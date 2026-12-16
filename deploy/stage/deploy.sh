@@ -16,7 +16,7 @@ for f in app db migrate registry; do
 done
 
 set -a; . ./env/registry.env; set +a
-REGISTRY=${REGISTRY:-192.168.253.130:5000}
+REGISTRY=${REGISTRY:-192.168.253.151:5000}
 trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
 
 echo "== Вход в реестр $REGISTRY"

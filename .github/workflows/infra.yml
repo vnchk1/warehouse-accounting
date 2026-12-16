@@ -1,4 +1,4 @@
-# Инфраструктурный pipeline (ЛР7, п. 11): отдельная проверка кода Ansible
+# Инфраструктурный pipeline (ЛР8, п. 11): отдельная проверка кода Ansible
 # при любом его изменении. Применение к стенду — процесс CD с control node
 # (docs/INFRA.md): после слияния в master — run-site.sh на wa-ctrl01.
 
@@ -56,7 +56,7 @@ jobs:
           # определения vault_* должны жить только в зашифрованных vault.yml;
           # ссылки вида "{{ vault_... }}" в других файлах — норма
           ! grep -rnE 'vault_[a-z_]+: +[^{]' inventories/
-          for f in inventories/lab7/group_vars/*/vault.yml; do
+          for f in inventories/lab8/group_vars/*/vault.yml; do
               head -1 "$f" | grep -q ANSIBLE_VAULT
           done
           echo "секреты хранятся только в Ansible Vault"

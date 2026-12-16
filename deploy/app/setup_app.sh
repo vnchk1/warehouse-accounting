@@ -9,7 +9,7 @@ set -euo pipefail
 APP_USER=warehouse
 APP_DIR=/opt/warehouse
 CONF_DIR=/etc/warehouse
-DB_HOST=${DB_HOST:-192.168.253.131}
+DB_HOST=${DB_HOST:-192.168.253.152}
 DB_NAME=${DB_NAME:-warehouse}
 APP_PORT=${APP_PORT:-8000}
 SSH_SUBNET=${SSH_SUBNET:-192.168.253.0/24}

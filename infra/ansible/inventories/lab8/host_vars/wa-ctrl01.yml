@@ -1,0 +1,5 @@
+# wa-ctrl01: Ansible, Prometheus и Grafana.
+allowed_ports: [22, 3000, 9100]
+monitoring_dir: /srv/warehouse-monitoring
+monitoring_subnet: "192.168.253.0/24"
+monitoring_container_subnet: "172.30.0.0/24"

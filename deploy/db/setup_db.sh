@@ -5,7 +5,7 @@
 # перенесите их в /etc/warehouse/*.env на wa-app01. Повторный запуск безопасен.
 set -euo pipefail
 
-APP_IP=${APP_IP:-192.168.253.130}        # единственный узел, которому доступна БД
+APP_IP=${APP_IP:-192.168.253.151}        # единственный узел, которому доступна БД
 SSH_SUBNET=${SSH_SUBNET:-192.168.253.0/24}
 DB_NAME=${DB_NAME:-warehouse}
 PG_VER=16

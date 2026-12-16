@@ -1,5 +1,5 @@
 #!/bin/bash
-# ЛР7: настройка стенда с control node wa-ctrl01.
+# ЛР8: настройка стенда с control node wa-ctrl01.
 # На чистых машинах сначала выполняется bootstrap.yml (под установочным user),
 # затем — всегда — site.yml под администратором waadmin.
 #   ./run-site.sh [--diff] [другие ключи ansible-playbook]

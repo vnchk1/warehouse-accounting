@@ -1,5 +1,0 @@
-# wa-db01: PostgreSQL 16 (база warehouse, роли wh_owner/wh_app).
-allowed_ports: [22, 5432]
-pg_app_ip: "192.168.253.141"   # единственный узел с доступом к БД
-pg_version: 16
-pg_db_name: warehouse

@@ -11,8 +11,8 @@
   delay: 10
   until: verify_health.status == 200 and (verify_health.json.status | default('')) == 'ok'
   loop:
-    - { env: prod, ip: "192.168.253.141" }
-    - { env: staging, ip: "192.168.253.143" }
+    - { env: prod, ip: "192.168.253.151" }
+    - { env: staging, ip: "192.168.253.153" }
 
 - name: /version сообщает тег развёрнутого образа
   ansible.builtin.uri:
@@ -20,8 +20,8 @@
     return_content: true
   register: verify_version_info
   loop:
-    - { env: prod, ip: "192.168.253.141" }
-    - { env: staging, ip: "192.168.253.143" }
+    - { env: prod, ip: "192.168.253.151" }
+    - { env: staging, ip: "192.168.253.153" }
 
 - name: Версии совпадают с тегом развёртывания
   ansible.builtin.assert:

@@ -23,6 +23,7 @@
     block: |
       host    {{ pg_db_name }}    wh_app      {{ pg_app_ip }}/32    scram-sha-256
       host    {{ pg_db_name }}    wh_owner    {{ pg_app_ip }}/32    scram-sha-256
+      host    {{ pg_db_name }}    wh_monitor  127.0.0.1/32          scram-sha-256
   notify: Перезапуск postgresql
 
 - name: Служба postgresql включена и запущена
@@ -36,7 +37,7 @@
   become: true
   become_user: postgres
   community.postgresql.postgresql_query:
-    query: SELECT rolname FROM pg_roles WHERE rolname IN ('wh_owner', 'wh_app')
+    query: SELECT rolname FROM pg_roles WHERE rolname IN ('wh_owner', 'wh_app', 'wh_monitor')
   register: postgres_existing_roles
   changed_when: false
 
@@ -56,6 +57,14 @@
     password: "{{ vault_pg_app_password }}"
   when: "'wh_app' not in (postgres_existing_roles.query_result | map(attribute='rolname'))"
 
+- name: Роль wh_monitor (только метрики, только при отсутствии)
+  become: true
+  become_user: postgres
+  community.postgresql.postgresql_user:
+    name: wh_monitor
+    password: "{{ vault_pg_monitor_password }}"
+  when: "'wh_monitor' not in (postgres_existing_roles.query_result | map(attribute='rolname'))"
+
 - name: База warehouse (владелец wh_owner)
   become: true
   become_user: postgres
@@ -73,8 +82,11 @@
     query: |
       ALTER ROLE wh_owner NOSUPERUSER NOCREATEDB NOCREATEROLE;
       ALTER ROLE wh_app   NOSUPERUSER NOCREATEDB NOCREATEROLE;
+      ALTER ROLE wh_monitor NOSUPERUSER NOCREATEDB NOCREATEROLE;
+      GRANT pg_monitor TO wh_monitor;
       REVOKE ALL ON DATABASE {{ pg_db_name }} FROM PUBLIC;
       GRANT CONNECT ON DATABASE {{ pg_db_name }} TO wh_app;
+      GRANT CONNECT ON DATABASE {{ pg_db_name }} TO wh_monitor;
       REVOKE ALL ON SCHEMA public FROM PUBLIC;
       GRANT USAGE ON SCHEMA public TO wh_app;
       GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO wh_app;

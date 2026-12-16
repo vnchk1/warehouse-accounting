@@ -1,0 +1,85 @@
+# Prometheus, Grafana и их конфигурация как код.
+
+- name: Каталоги наблюдаемости
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ monitoring_dir }}"
+    - "{{ monitoring_dir }}/provisioning/datasources"
+    - "{{ monitoring_dir }}/provisioning/dashboards"
+    - "{{ monitoring_dir }}/dashboards"
+
+- name: Конфигурация Prometheus и Grafana
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_dir }}/{{ item.dest }}"
+    mode: "{{ item.mode | default('0644') }}"
+  loop:
+    - { src: compose.yaml.j2, dest: compose.yaml }
+    - { src: prometheus.yml.j2, dest: prometheus.yml }
+    - { src: rules.yml.j2, dest: rules.yml }
+    - { src: grafana.env.j2, dest: grafana.env, mode: "0640" }
+    - { src: datasource.yml.j2, dest: provisioning/datasources/prometheus.yml }
+    - { src: dashboards.yml.j2, dest: provisioning/dashboards/warehouse.yml }
+    - { src: warehouse-dashboard.json.j2, dest: dashboards/warehouse.json }
+  notify: Применить конфигурацию наблюдаемости
+
+- name: Grafana только из подсети стенда
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ monitoring_subnet }}"
+    port: "3000"
+    proto: tcp
+    comment: Grafana
+
+- name: Grafana разрешена из подсети стенда (Docker обходит ufw)
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    source: "{{ monitoring_subnet }}"
+    destination_port: "3000"
+    jump: ACCEPT
+
+- name: Grafana закрыта для остальных источников
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    destination_port: "3000"
+    jump: DROP
+
+- name: Стек наблюдаемости запущен
+  ansible.builtin.command:
+    cmd: docker compose up -d --pull missing
+    chdir: "{{ monitoring_dir }}"
+  register: monitoring_compose
+  retries: 5
+  delay: 15
+  until: monitoring_compose.rc == 0
+  changed_when: >-
+    (monitoring_compose.stderr_lines | default([])
+      | select('match', '^\s*(Container|Network|Volume)\s+\S+\s+(Started|Created|Recreated|Restarted)\s*$') | list | length > 0)
+    or (monitoring_compose.stderr_lines | default([])
+      | select('search', 'Pulled') | list | length > 0)
+
+- name: Применить изменённую конфигурацию до проверок готовности
+  ansible.builtin.meta: flush_handlers
+
+- name: Prometheus готов
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/-/ready
+    status_code: 200
+  register: monitoring_prometheus_ready
+  retries: 12
+  delay: 5
+  until: monitoring_prometheus_ready.status == 200
+
+- name: Grafana готова
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/health
+    status_code: 200
+  register: monitoring_grafana_ready
+  retries: 12
+  delay: 5
+  until: monitoring_grafana_ready.status == 200
