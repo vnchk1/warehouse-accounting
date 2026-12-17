@@ -1,12 +1,65 @@
-# Роль docker: Docker CE (пакеты Ubuntu), Compose v2, зеркало Docker Hub
-# (Docker Hub с ВМ обрывается — mirror.gcr.io), небезопасный реестр стенда.
+# Роль docker: Docker CE из официального apt-репозитория Docker
+# (https://docs.docker.com/engine/install/ubuntu/), Compose v2 (плагин),
+# зеркало Docker Hub (mirror.gcr.io — Docker Hub с ВМ обрывается),
+# небезопасный реестр стенда. python3-docker нужен модулям community.docker.
 
-- name: Пакеты Docker и Compose v2
+- name: Неофициальные пакеты Docker удалены (требование документации Docker)
   ansible.builtin.apt:
-    name: [docker.io, docker-compose-v2, python3-docker]
+    name:
+      - docker.io
+      - docker-compose
+      - docker-compose-v2
+      - docker-doc
+      - podman-docker
+      - containerd
+      - runc
+    state: absent
+    update_cache: true
+    lock_timeout: 300
+
+- name: Каталог для ключей apt
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: GPG-ключ официального репозитория Docker
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+  register: docker_gpg_key
+  retries: 5
+  delay: 5
+  until: docker_gpg_key is not failed
+
+- name: Официальный apt-репозиторий Docker (формат deb822)
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_distribution_release }}"
+    components: stable
+    architectures: amd64
+    signed_by: /etc/apt/keyrings/docker.asc
+    state: present
+
+- name: Пакеты Docker CE, Compose v2 и Buildx из репозитория Docker
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+      - python3-docker
     state: present
     update_cache: true
     lock_timeout: 300
+  register: docker_packages
+  retries: 3
+  delay: 10
+  until: docker_packages is not failed
 
 - name: Настройки демона Docker (шаблон)
   ansible.builtin.template:

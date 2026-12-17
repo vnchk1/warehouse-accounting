@@ -1,6 +1,8 @@
 # wa-app01: prod-приложение в Docker + локальный реестр образов.
 allowed_ports: [22, 80, 5000, 8080, 9100]
-docker_insecure_registries: ["192.168.253.151:5000"]
+# 127.0.0.1:5000 — вход в локальный реестр; Docker CE 29 не считает
+# localhost небезопасным автоматически, поэтому указываем явно.
+docker_insecure_registries: ["192.168.253.151:5000", "127.0.0.1:5000"]
 
 app_dir: /srv/warehouse
 app_replicas: 2
