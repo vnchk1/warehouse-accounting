@@ -1,230 +1,202 @@
 # Складской учёт
 
-Учёт материалов, поставщиков и поступлений на склад, отчёт по поставкам.
+Веб-приложение для учёта материалов, поставщиков и поступлений на склад:
+графический интерфейс, HTTP API, отчёт по поставкам. Репозиторий содержит
+полный цикл поставки: контейнерное окружение, CI/CD, конфигурацию стенда
+на Ansible и наблюдаемость (Prometheus, Grafana, Alertmanager).
 
-Стек: Python 3.11+, FastAPI, PostgreSQL 16, SQLAlchemy, Alembic, Jinja2.
-Есть графический интерфейс, HTTP API (`/docs`) и авторизация с двумя ролями.
-Версии всех зависимостей зафиксированы в `pyproject.toml`.
+**Стек:** Python 3.11+, FastAPI, PostgreSQL 16, SQLAlchemy, Alembic, Jinja2,
+Docker, Nginx, Ansible. Версии зависимостей зафиксированы в `pyproject.toml`
+и `requirements.lock`.
 
-- Описание API — [docs/API.md](docs/API.md)
-- Схема данных и миграции — [docs/DATA_MODEL.md](docs/DATA_MODEL.md)
-- Тесты, проверки и покрытие функций — [docs/TESTING.md](docs/TESTING.md)
-- Правила внесения изменений — [CONTRIBUTING.md](CONTRIBUTING.md)
-- Развертывание на серверах — [deploy/README.md](deploy/README.md)
-- Контейнеры, Nginx и несколько экземпляров — [docs/CONTAINERS.md](docs/CONTAINERS.md)
-- Непрерывная интеграция (CI), публикация образа, защита приёмки — [docs/CI.md](docs/CI.md)
-- Непрерывное развертывание (CD), проверка релиза — [docs/CD.md](docs/CD.md)
-- Наблюдаемость, журналы и метрики — [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md)
-- Диагностика и восстановление — [docs/RECOVERY.md](docs/RECOVERY.md)
+## Возможности
 
-## Быстрый старт (Linux, WSL2)
+- Справочники материалов (артикул, единицы измерения ОКЕИ) и поставщиков
+  (ИНН с проверкой контрольной суммы).
+- Поступления с номером накладной поставщика: строки, количество, цена, сумма.
+- Отчёт по поставкам, поиск материалов.
+- Авторизация с двумя ролями: администратор и кладовщик.
+- HTTP API `/api/v1` с интерактивным описанием `/docs`.
+- Метрики Prometheus, JSON-журналы со сквозным `request_id`,
+  эндпоинты `/healthz` и `/version` для проверки релиза.
 
-Нужны: Python 3.11+ с модулем venv, PostgreSQL 16, GNU make, git, curl
-(для `make tools`; `make verify` скачивает gitleaks, trivy, actionlint один раз).
+## Архитектура
+
+Контейнерное окружение (Docker Compose):
+
+```
+nginx (единственный опубликованный порт) ──► app × 2 (FastAPI) ──► db (PostgreSQL 16 + volume)
+                                              ▲
+                                  migrate: миграции и начальные данные
+                                  перед запуском app (one-shot)
+```
+
+База и приложение не публикуют портов наружу: сети `backend` и `data` —
+внутренние, вход только через Nginx. Контейнеры — с `no-new-privileges`,
+без capabilities, с ограничениями ресурсов и ротацией журналов.
+
+Полный стенд (разворачивается Ansible, см. ниже): prod и staging в Docker,
+отдельный узел PostgreSQL, локальный реестр образов и monitoring-узел
+(Prometheus, Alertmanager, Grafana, Mailpit).
+
+## Быстрый старт: Docker Compose
+
+Нужны Docker и Compose v2. Виртуальное окружение и локальный PostgreSQL
+не требуются.
+
+```bash
+git clone https://github.com/vnchk1/warehouse-accounting.git
+cd warehouse-accounting
+
+make container-env     # пароли в deploy/docker/env/*.env (один раз, случайные)
+make lock              # requirements.lock, если его ещё нет (нужен доступ к PyPI)
+make container-up      # проверки → сборка → запуск → ожидание готовности
+```
+
+Приложение: `http://localhost/` (порт задаётся `HTTP_PORT`, по умолчанию 80).
+Вход: `admin` / пароль из `deploy/docker/env/app.env` (`ADMIN_PASSWORD`).
+Первая сборка скачивает образы и инструменты проверок — это займёт время.
+
+```bash
+make container-balance  # распределение запросов между экземплярами app
+make container-logs     # журналы (S=app — только приложение)
+make container-backup   # резервная копия базы в backups/
+make container-down     # остановка; данные сохраняются в volume
+```
+
+Подробности: [docs/CONTAINERS.md](docs/CONTAINERS.md).
+
+## Локальная разработка (Linux, WSL2)
+
+Нужны: Python 3.11+ с модулем venv, PostgreSQL 16, GNU make, git, curl.
 
 ```bash
 sudo apt install python3 python3-venv postgresql postgresql-client make git
 
-make setup     # единый сценарий первоначальной настройки (scripts/setup.sh)
+make setup     # venv, зависимости, .env со случайными паролями, база, миграции
 make run       # http://127.0.0.1:8000
 ```
 
-`make setup` выполняет по порядку: проверку программ → виртуальное окружение
-`.venv` и зафиксированные версии зависимостей → файл `.env` со случайными
-паролями → роль и базы PostgreSQL (рабочая и тестовая, через `sudo -u postgres`)
-→ миграции и начальные данные → git-хук `pre-push`. Повторный запуск безопасен:
-готовые шаги пропускаются, существующий `.env` не меняется. Пароль администратора
-для входа печатается при создании `.env` (`ADMIN_PASSWORD` в `.env`).
-
+`make setup` идемпотентен: готовые шаги пропускаются, существующий `.env`
+не перезаписывается. Пароль администратора печатается при создании `.env`.
 Демонстрационные данные (10 поставщиков, 26 материалов, 28 поступлений):
 `make demo_seed`.
 
-## Запуск в контейнерах (Docker Compose)
+Перед запросом на слияние — `make verify`: те же проверки, что в CI
+(линтер, форматирование, тесты с покрытием, SAST, поиск секретов,
+уязвимости, миграции и резервное копирование на временных базах).
 
-Нужны Docker и Compose v2 (`sudo apt install docker.io docker-compose-v2 docker-buildx`).
-Виртуальное окружение и локальный PostgreSQL не нужны.
+## Развёртывание стенда (Ansible)
 
-```bash
-make container-env     # пароли в deploy/docker/env/*.env (один раз)
-make lock              # requirements.lock, если его ещё нет (нужен доступ к PyPI)
-make container-up      # make container-check → сборка → запуск → ожидание готовности
-make container-balance # какие экземпляры отвечают через Nginx
-```
-
-Приложение доступно только через Nginx: `http://<адрес>/` (порт `HTTP_PORT`, 80).
-Изменять окружение — только через `make container-up` (сначала выполняется
-`make container-check`). Подробности — [docs/CONTAINERS.md](docs/CONTAINERS.md).
-
-## Команды
-
-| Команда | Назначение |
-|---|---|
-| `make setup` | Первоначальная настройка проекта (см. выше) |
-| `make install` | Установить зафиксированные версии зависимостей в `.venv` |
-| `make run` | Запуск приложения |
-| `make migrate` | Применить миграции до последней версии схемы |
-| `make migrate-down` | Откатить последнюю миграцию |
-| `make migrate-status` | Текущая версия схемы и список миграций |
-| `make seed` | Справочник ОКЕИ и администратор |
-| `make demo_seed` | Демонстрационные данные (необязательно) |
-| `make backup` | Резервная копия базы в `backups/` |
-| `make restore` | Восстановление из копии: `make restore [FILE=…] [YES=1]` |
-| `make backups` | Перечень резервных копий |
-| `make psql` | Консоль рабочей базы: `make psql [SQL="…"]` |
-| `make lint` | Исправить форматирование и простые замечания линтера |
-| `make test` | Все тесты с покрытием, отчёты в `reports/` |
-| `make test-unit` | Только unit-тесты (база данных не нужна) |
-| **`make verify`** | **Обязательный набор проверок перед запросом на слияние (те же, что в CI)** |
-| `make tools` | gitleaks, trivy, actionlint точных версий в `.tools/bin` (`tools/tools.lock`) |
-| `make guard` | Охрана приёмки: pipeline, CODEOWNERS, удаление тестов и ослабление правил |
-| `make secrets` | Поиск секретов в файлах и коммитах ветки (gitleaks) |
-| `make deps-audit` | Известные уязвимости зависимостей (pip-audit) |
-| `make migrations-check` | Миграции на временной базе: применение, откат по шагу, повторное применение |
-| `make backup-check` | Копия → повреждение → восстановление на временной базе |
-| `make hooks` | Включить git-хук: `make verify` перед каждым `git push` |
-| **`make container-check`** | **Обязательная проверка перед изменением контейнерного окружения** |
-| `make container-up` | Запуск или обновление контейнеров (после `container-check`) |
-| `make container-*` | Копии, восстановление, журналы — см. [docs/CONTAINERS.md](docs/CONTAINERS.md) |
-
-### make verify
-
-Те же шаги выполняет CI (`.github/workflows/ci.yml`) — по заданиям, параллельно;
-совпадение локальных и серверных проверок проверяет `make guard`. Подробнее — [docs/CI.md](docs/CI.md).
-
-| Шаг | Команда | Что проверяет |
-|---|---|---|
-| 1 | `make policy` | Правила проекта: версии зафиксированы и установлены, тесты не пропускаются, пороги не снижены, исключения анализаторов обоснованы (`tools/policy.py`) |
-| 2 | `make guard` | Охрана приёмки: pipeline не ослаблен, CODEOWNERS охватывает критические файлы, тесты не удалены, правила не ослаблены относительно основной ветки (`tools/ci_guard.py`); отчёт `reports/guard.md` |
-| 3 | `make format-check` | Форматирование кода (`ruff format --check`) |
-| 4 | `make lint-check` | Линтер: ошибки, стиль, порядок импортов, `print` в коде (`ruff check`) |
-| 5 | `make sast` | Статический анализ безопасности (`bandit`), отчёт `reports/bandit.html` |
-| 6 | `make secrets` | Поиск секретов (`gitleaks`): файлы репозитория и коммиты ветки; `reports/gitleaks-*.json` |
-| 7 | `make deps-audit` | Известные уязвимости зависимостей образа и окружения (`pip-audit`); `reports/deps-*.md` |
-| 8 | `make test` | Unit- и интеграционные тесты на тестовой базе, покрытие не ниже порога; отчёты `reports/junit.xml`, `reports/htmlcov/index.html`, `reports/coverage.xml` |
-| 9 | `make mutation` | Мутационная проверка: любое изменение условия в `app/rules.py` должно ловиться тестами; отчёт `reports/mutation.txt` |
-| 10 | `make migrations-check` | Миграции на отдельной временной базе; `reports/migrations-check.txt` |
-| 11 | `make backup-check` | Резервная копия и восстановление на отдельной временной базе; `reports/backup-check.txt` |
-
-Подробнее — [docs/TESTING.md](docs/TESTING.md).
-
-## Резервное копирование и восстановление
+Для полного окружения prod + staging + monitoring нужны четыре ВМ
+Ubuntu 24.04: control node, prod (приложение и реестр), PostgreSQL, staging.
 
 ```bash
-make backup                          # backups/warehouse-ГГГГММДД-ЧЧММСС.dump
-make backups                         # перечень копий
-make restore                         # из последней копии (спросит имя базы)
-make restore FILE=backups/warehouse-20261008-153000.dump YES=1
+cd infra/ansible
+./run-site.sh            # полная настройка; на чистых машинах сам делает bootstrap
+./check-idempotent.sh    # повторный запуск без изменений (changed=0)
 ```
 
-Копия — архив `pg_dump` в собственном формате; после создания он проверяется
-командой `pg_restore --list`, права на файл — 600 (в копии есть хеши паролей).
-Восстановление сначала проверяет файл, затем сохраняет текущее состояние базы в
-копию `before-restore-…dump` и только после этого заменяет данные — одной
-транзакцией: при ошибке база остаётся прежней. Остановите приложение перед
-восстановлением. Если копия сделана на более старой версии схемы, после
-восстановления выполните `make migrate`.
+Адреса и группы узлов — `inventories/lab8/hosts.yml`; секреты — Ansible Vault
+(собственные `vault.yml`, пароль Vault в репозиторий не входит). Состав ролей,
+разделение параметров и требования к коду: [infra/ansible/README.md](infra/ansible/README.md).
+Прогон завершается автоматической проверкой `/healthz` и `/version` обоих окружений.
+
+Monitoring на control node (роль `monitoring`): Prometheus, Alertmanager,
+Grafana с готовой панелью «Складской учёт — наблюдаемость» и Mailpit для
+писем о срабатываниях. Источники данных и панель настраиваются provisioning,
+ручной настройки не требуется.
 
 ## Переменные окружения
 
-Все настройки — в `.env` (в репозиторий не попадает, см. `.gitignore`).
-Пример со всеми переменными — `.env.example`.
+Настройки — в `.env` (в репозиторий не попадает), пример — `.env.example`.
+В контейнерном окружении вместо `.env` используются `deploy/docker/env/*.env`.
 
 | Переменная | Назначение |
 |---|---|
 | `DATABASE_URL` | Подключение к PostgreSQL (обязательна) |
-| `SECRET_KEY` | Ключ подписи файла cookie сеанса, ≥ 16 символов (обязательна) |
+| `SECRET_KEY` | Ключ подписи cookie сеанса, ≥ 16 символов (обязательна) |
 | `ADMIN_LOGIN`, `ADMIN_PASSWORD` | Учётная запись, создаваемая `make seed` (обязательны) |
 | `APP_HOST`, `APP_PORT` | Адрес и порт (по умолчанию 127.0.0.1:8000) |
 | `SESSION_HOURS` | Срок действия сеанса, часов (12) |
 | `PASSWORD_MIN_LENGTH` | Минимальная длина пароля (8) |
-| `INSTANCE_ID` | Идентификатор экземпляра в ответах; по умолчанию имя узла (в контейнере — его ID) |
+| `INSTANCE_ID` | Идентификатор экземпляра в ответах; по умолчанию имя узла |
 | `TEST_DATABASE_URL` | Отдельная база для тестов, имя оканчивается на `_test` |
 
-Если обязательной переменной нет, приложение не запускается и пишет, какой
-именно переменной не хватает.
+Если обязательной переменной нет, приложение не запускается и сообщает,
+какой именно переменной не хватает.
 
-## Роли
+## Основные команды
 
-| Роль | Что доступно |
+| Команда | Назначение |
 |---|---|
-| Администратор (`admin`) | Всё, включая управление пользователями |
-| Кладовщик (`storekeeper`) | Материалы, поставщики, поступления, отчёт |
+| `make setup` / `make run` | Первоначальная настройка / запуск локально |
+| `make migrate` | Миграции до последней версии схемы |
+| `make seed` / `make demo_seed` | Справочник ОКЕИ и администратор / демо-данные |
+| `make backup` / `make restore` | Резервная копия / восстановление (с копией текущего состояния) |
+| `make test` / `make test-unit` | Все тесты с покрытием / только unit (без базы) |
+| `make verify` | Обязательный набор проверок перед PR (те же, что в CI) |
+| `make container-up` | Запуск/обновление контейнеров (после обязательных проверок) |
+| `make container-check` | Проверка контейнерного окружения и образа (policy, trivy) |
+| `make clean` | Удалить кэши и отчёты |
+
+Полный список: `make help` и [Makefile](Makefile).
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`): одиннадцать проверок (те же, что
+  `make verify`), сборка и анализ образа, публикация `warehouse-app:<версия>-<коммит>`
+  в реестр при слиянии в master. «Охрана приёмки» не даёт ослабить проверки
+  и удалить тесты.
+- **CD** (`.github/workflows/cd.yml`): после успешного CI на master —
+  развёртывание в staging по SSH и проверка релиза (`/healthz`, `/version`).
+  Prod автоматически не обновляется.
+- **Инфраструктура** (`.github/workflows/infra.yml`): `ansible-lint`,
+  синтаксис плейбуков и контроль секретов при изменениях `infra/ansible/**`.
+
+Подробнее: [docs/CI.md](docs/CI.md), [docs/CD.md](docs/CD.md), [docs/INFRA.md](docs/INFRA.md).
 
 ## Правила предметной области
 
 | Код | Правило |
 |---|---|
-| БП-01 | Единица измерения задаётся только кодом ОКЕИ — произвольное слово недопустимо |
+| БП-01 | Единица измерения — только кодом ОКЕИ |
 | БП-02 | Количество больше нуля; для штучных единиц — целое |
 | БП-03 | Цена не отрицательна; сумма строки = количество × цена |
 | БП-04 | Дата поступления не в будущем и не ранее 01.01.2000 |
 | БП-05 | ИНН поставщика: 10 или 12 цифр с верной контрольной суммой, уникален |
-| БП-06 | Артикул материала уникален и соответствует формату `CEM-500` |
+| БП-06 | Артикул материала уникален, формат `CEM-500` |
 | БП-07 | Материал не повторяется в одном поступлении |
 | БП-08 | Запись справочника, на которую есть ссылки, не удаляется |
 | БП-09 | Доступ к операциям — по роли пользователя |
-| БП-10 | Пароль не короче 8 символов, хранится только в виде хеша |
-| БП-11 | Номер накладной поставщика обязателен; одна накладная поставщика не оприходуется дважды |
+| БП-10 | Пароль не короче 8 символов, хранится только хеш |
+| БП-11 | Номер накладной обязателен; одна накладная не оприходуется дважды |
 
-Каждое правило проверяется unit-тестами (`tests/unit/test_rules.py`, включая
-граничные значения) и интеграционными тестами на настоящей базе
-(`tests/integration/`).
+Каждое правило покрыто unit-тестами и интеграционными тестами на настоящей базе.
 
-## Структура
+## Структура репозитория
 
 ```
-app/
-  config.py     переменные окружения
-  db.py         подключение к базе и транзакции
-  models.py     таблицы, ограничения и индексы
-  rules.py      правила БП-01…БП-11 и ошибки
-  services.py   операции (используются и интерфейсом, и API)
-  auth.py       пароли и сеанс
-  api.py        HTTP API
-  web.py        экранные формы
-  seed.py       начальное наполнение (справочник ОКЕИ + администратор)
-  demo_seed.py  демо-данные (опционально)
-  dbadmin.py    резервное копирование и восстановление
-  healthcheck.py проверка состояния для HEALTHCHECK контейнера
-  templates/    страницы
-migrations/     миграции Alembic
-tests/
-  unit/         правила, сеанс, разбор форм — без базы данных
-  integration/  API, экранные формы, миграции, резервные копии — на тестовой базе
-  tools/        охрана приёмки: удаление тестов и ослабление правил не проходят
-tools/
-  policy.py     правила проекта (шаг make verify)
-  ci_guard.py   охрана приёмки и совпадение проверок CI с make verify (make guard)
-  mutation.py   мутационная проверка тестов (шаг make verify)
-  db_check.py   миграции и резервное копирование на временной базе
-  secrets.sh    поиск секретов (make secrets)
-  tools.lock, install_tools.sh  gitleaks, trivy, actionlint с проверкой SHA-256 (make tools)
-  container_policy.py  правила контейнерного окружения (make container-check)
-  lock.py       создание requirements.lock (make lock)
-.github/
-  workflows/ci.yml  pipeline CI (GitHub Actions)
-  actions/setup/    общая подготовка заданий: Python, зависимости, кэш
-  CODEOWNERS        владельцы критических файлов приёмки
-scripts/
-  setup.sh      сценарий первоначальной настройки (make setup)
-.githooks/      git-хук pre-push
-docs/           описание API, схема данных, тестирование
-deploy/         развертывание на серверах Linux
-  docker/       контейнеры: nginx.conf, роли БД, файлы паролей, скрипты
-  ci/           CI: локальный реестр, self-hosted runner, настройки GitHub
-Dockerfile, .dockerignore, compose.yaml, requirements.lock   образ и окружение
+app/                приложение: API, формы, правила, метрики (observability.py)
+migrations/         миграции Alembic
+tests/              unit-, интеграционные тесты и тесты охраны приёмки
+tools/              policy, охрана приёмки, мутационная проверка, сканеры
+scripts/            сценарий первоначальной настройки (make setup)
+deploy/             развёртывание: docker/ (compose-окружение), stage/, ci/
+infra/ansible/      стенд как код: роли, инвентарь, Vault, run-site.sh
+docs/               API, схема данных, тестирование, CI/CD, наблюдаемость
+.github/            workflows CI/CD/infra, CODEOWNERS, хук pre-push
+Dockerfile, compose.yaml, requirements.lock — образ и контейнерное окружение
 ```
 
-## Адреса
+## Документация
 
-| Адрес | Назначение |
-|---|---|
-| `/receipts`, `/receipts/{id}` | Поступления (с номером накладной поставщика) и их строки |
-| `/materials`, `/suppliers` | Справочники (материалы ищутся по `?q=`; у поставщика проверяется ИНН; единицы измерения править может только администратор) |
-| `/report` | Отчёт по поставкам |
-| `/users` | Пользователи (администратор) |
-| `/api/v1/...` | HTTP API (в том числе `/api/v1/units`) |
-| `/docs` | Описание API |
-| `/healthz` | Проверка работоспособности и идентификатор экземпляра (`instance`) |
-| `/version` | Версия и коммит работающей сборки (проверка релиза, ЛР6) |
-| `/metrics` | Метрики Prometheus; через Nginx доступен только monitoring-узлу (ЛР8) |
+- [docs/API.md](docs/API.md) — HTTP API
+- [docs/DATA_MODEL.md](docs/DATA_MODEL.md) — схема данных и миграции
+- [docs/TESTING.md](docs/TESTING.md) — тесты и покрытие
+- [docs/CONTAINERS.md](docs/CONTAINERS.md) — контейнеры, Nginx, экземпляры
+- [docs/CI.md](docs/CI.md) / [docs/CD.md](docs/CD.md) — конвейер и релизы
+- [docs/INFRA.md](docs/INFRA.md) — инфраструктурный CD
+- [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) — метрики, журналы, alerts
+- [docs/RECOVERY.md](docs/RECOVERY.md) — диагностика и восстановление
+- [CONTRIBUTING.md](CONTRIBUTING.md) — правила внесения изменений
