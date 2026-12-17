@@ -64,7 +64,7 @@
 
 - name: Образ cAdvisor
   community.docker.docker_image:
-    name: gcr.io/cadvisor/cadvisor:v0.49.2
+    name: ghcr.io/google/cadvisor:0.54.0
     source: pull
   when: inventory_hostname in ["wa-app01", "wa-stage01"]
   register: exporters_cadvisor_image
@@ -75,7 +75,7 @@
 - name: Контейнер cAdvisor
   community.docker.docker_container:
     name: cadvisor
-    image: gcr.io/cadvisor/cadvisor:v0.49.2
+    image: ghcr.io/google/cadvisor:0.54.0
     restart_policy: unless-stopped
     published_ports: ["8080:8080"]
     volumes:

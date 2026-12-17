@@ -111,7 +111,7 @@ class Metrics:
         self.duration.labels(method, operation).observe(duration)
         if status >= 500:
             self.errors.labels(method, operation, code).inc()
-        if method == "POST" and operation == "/api/receipts" and status == 201:
+        if method == "POST" and operation == "/api/v1/receipts" and status == 201:
             self.receipts.labels("api").inc()
         elif method == "POST" and operation == "/receipts" and status == 303:
             self.receipts.labels("web").inc()

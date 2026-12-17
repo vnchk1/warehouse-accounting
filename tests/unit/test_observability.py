@@ -25,7 +25,7 @@ def make_app(registry: Metrics) -> FastAPI:
     def login() -> dict[str, bool]:
         return {"ok": True}
 
-    @application.post("/api/receipts", status_code=201)
+    @application.post("/api/v1/receipts", status_code=201)
     def create_receipt() -> dict[str, bool]:
         return {"ok": True}
 
@@ -74,7 +74,7 @@ def test_route_template_and_business_metric() -> None:
     registry = Metrics()
     client = TestClient(make_app(registry))
     assert client.get("/items/42").status_code == 200
-    assert client.post("/api/receipts").status_code == 201
+    assert client.post("/api/v1/receipts").status_code == 201
     assert client.post("/receipts").status_code == 303
     exposed = client.get("/metrics").text
     assert 'operation="/items/{item_id}"' in exposed
