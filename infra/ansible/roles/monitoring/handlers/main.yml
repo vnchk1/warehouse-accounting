@@ -5,9 +5,16 @@
   listen: Применить конфигурацию наблюдаемости
   changed_when: false
 
-- name: Перезапуск Prometheus и Grafana
+- name: Проверка конфигурации Alertmanager
   ansible.builtin.command:
-    cmd: docker compose restart prometheus grafana
+    cmd: docker compose exec -T alertmanager amtool check-config /etc/alertmanager/alertmanager.yml
+    chdir: "{{ monitoring_dir }}"
+  listen: Применить конфигурацию наблюдаемости
+  changed_when: false
+
+- name: Перезапуск Prometheus, Alertmanager и Grafana
+  ansible.builtin.command:
+    cmd: docker compose restart prometheus alertmanager grafana
     chdir: "{{ monitoring_dir }}"
   listen: Применить конфигурацию наблюдаемости
   changed_when: true

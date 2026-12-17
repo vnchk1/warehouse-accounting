@@ -2,6 +2,12 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+# Prometheus обнаруживает проблему, Alertmanager доставляет уведомление.
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [alertmanager:9093]
+
 rule_files:
   - /etc/prometheus/rules.yml
 
@@ -15,13 +21,27 @@ scrape_configs:
   - job_name: postgres
     static_configs:
       - targets: [192.168.253.152:9187]
+  # У каждого экземпляра свой счётчик в памяти. Опрашиваем оба через отдельные
+  # адреса Nginx; уникальный instance не даёт рядам разных реплик смешиваться.
   - job_name: warehouse-prod
     metrics_path: /metrics
     static_configs:
       - targets: [192.168.253.151:80]
-        labels: { environment: prod }
+        labels: { environment: prod, instance: wa-app01-app1, replica: "1" }
+      - targets: [192.168.253.151:80]
+        labels: { environment: prod, instance: wa-app01-app2, replica: "2" }
+    relabel_configs:
+      - source_labels: [replica]
+        target_label: __metrics_path__
+        replacement: /metrics/$1
   - job_name: warehouse-stage
     metrics_path: /metrics
     static_configs:
       - targets: [192.168.253.153:80]
-        labels: { environment: staging }
+        labels: { environment: staging, instance: wa-stage01-app1, replica: "1" }
+      - targets: [192.168.253.153:80]
+        labels: { environment: staging, instance: wa-stage01-app2, replica: "2" }
+    relabel_configs:
+      - source_labels: [replica]
+        target_label: __metrics_path__
+        replacement: /metrics/$1

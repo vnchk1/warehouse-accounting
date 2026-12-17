@@ -1,4 +1,4 @@
-# Prometheus, Grafana и их конфигурация как код.
+# Prometheus, Alertmanager, Grafana и их конфигурация как код.
 
 - name: Каталоги наблюдаемости
   ansible.builtin.file:
@@ -19,6 +19,7 @@
   loop:
     - { src: compose.yaml.j2, dest: compose.yaml }
     - { src: prometheus.yml.j2, dest: prometheus.yml }
+    - { src: alertmanager.yml.j2, dest: alertmanager.yml }
     - { src: rules.yml.j2, dest: rules.yml }
     - { src: grafana.env.j2, dest: grafana.env, mode: "0640" }
     - { src: datasource.yml.j2, dest: provisioning/datasources/prometheus.yml }
@@ -48,6 +49,55 @@
     protocol: tcp
     destination_port: "3000"
     jump: DROP
+
+- name: Mailpit только из подсети стенда
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ monitoring_subnet }}"
+    port: "8025"
+    proto: tcp
+    comment: Mailpit
+
+- name: Mailpit разрешён из подсети стенда (Docker обходит ufw)
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    source: "{{ monitoring_subnet }}"
+    destination_port: "8025"
+    jump: ACCEPT
+
+- name: Mailpit закрыт для остальных источников
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    destination_port: "8025"
+    jump: DROP
+
+- name: Prometheus и Alertmanager только из подсети стенда
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ monitoring_subnet }}"
+    port: "{{ item }}"
+    proto: tcp
+    comment: Monitoring web
+  loop: ["9090", "9093"]
+
+- name: Веб-интерфейсы monitoring разрешены из подсети стенда
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    source: "{{ monitoring_subnet }}"
+    destination_port: "{{ item }}"
+    jump: ACCEPT
+  loop: ["9090", "9093"]
+
+- name: Веб-интерфейсы monitoring закрыты для остальных источников
+  ansible.builtin.iptables:
+    chain: DOCKER-USER
+    protocol: tcp
+    destination_port: "{{ item }}"
+    jump: DROP
+  loop: ["9090", "9093"]
 
 - name: Стек наблюдаемости запущен
   ansible.builtin.command:
@@ -83,3 +133,21 @@
   retries: 12
   delay: 5
   until: monitoring_grafana_ready.status == 200
+
+- name: Alertmanager готов
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9093/-/ready
+    status_code: 200
+  register: monitoring_alertmanager_ready
+  retries: 12
+  delay: 5
+  until: monitoring_alertmanager_ready.status == 200
+
+- name: Mailpit готов
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8025/
+    status_code: 200
+  register: monitoring_mailpit_ready
+  retries: 12
+  delay: 5
+  until: monitoring_mailpit_ready.status == 200

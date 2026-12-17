@@ -1,0 +1,16 @@
+# Группируем повторяющиеся уведомления и отправляем их в локальный Mailpit.
+route:
+  receiver: email-admin
+  group_by: [alertname, environment]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1m
+
+receivers:
+  - name: email-admin
+    email_configs:
+      - to: admin@example.test
+        from: alertmanager@warehouse.test
+        smarthost: mailpit:1025
+        require_tls: false
+        send_resolved: true

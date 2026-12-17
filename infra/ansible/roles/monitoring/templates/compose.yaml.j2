@@ -12,15 +12,44 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=7d
       - --storage.tsdb.path=/prometheus
-    ports: ["127.0.0.1:9090:9090"]
+      - --web.external-url=http://192.168.253.150:9090
+    ports: ["9090:9090"]
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./rules.yml:/etc/prometheus/rules.yml:ro
       - prometheus-data:/prometheus
+    depends_on: [alertmanager]
     logging: *logging
     deploy:
       resources:
         limits: { memory: 512M }
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://192.168.253.150:9093
+    ports: ["9093:9093"]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    depends_on: [mailpit]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 256M }
+
+  # Локальный SMTP-сервер: письма остаются на стенде и видны в браузере.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: ["8025:8025"]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 256M }
 
   grafana:
     image: grafana/grafana:11.6.0
@@ -31,7 +60,7 @@ services:
       - grafana-data:/var/lib/grafana
       - ./provisioning:/etc/grafana/provisioning:ro
       - ./dashboards:/var/lib/grafana/dashboards:ro
-    depends_on: [prometheus]
+    depends_on: [prometheus, alertmanager]
     logging: *logging
     deploy:
       resources:
@@ -39,6 +68,7 @@ services:
 
 volumes:
   prometheus-data: {}
+  alertmanager-data: {}
   grafana-data: {}
 
 networks:
