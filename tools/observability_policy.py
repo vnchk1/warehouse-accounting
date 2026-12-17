@@ -93,8 +93,7 @@ def main() -> None:
         "Веб-интерфейс Prometheus должен быть опубликован для firewall",
     )
     require(
-        "--web.external-url=http://192.168.253.150:9090"
-        in services["prometheus"]["command"],
+        "--web.external-url=http://192.168.253.150:9090" in services["prometheus"]["command"],
         "В письмах будет неверная ссылка на Prometheus",
     )
     require(
@@ -102,8 +101,7 @@ def main() -> None:
         "Веб-интерфейс Alertmanager должен быть опубликован для firewall",
     )
     require(
-        "--web.external-url=http://192.168.253.150:9093"
-        in services["alertmanager"]["command"],
+        "--web.external-url=http://192.168.253.150:9093" in services["alertmanager"]["command"],
         "В письмах будет неверная ссылка на Alertmanager",
     )
     require(
@@ -111,9 +109,9 @@ def main() -> None:
         "У Mailpit должен быть опубликован только веб-интерфейс",
     )
 
-    datasources = yaml.safe_load(
-        (MONITORING / "datasource.yml.j2").read_text(encoding="utf-8")
-    )["datasources"]
+    datasources = yaml.safe_load((MONITORING / "datasource.yml.j2").read_text(encoding="utf-8"))[
+        "datasources"
+    ]
     grafana_alertmanager = next(
         (item for item in datasources if item["name"] == "Alertmanager"),
         {},
@@ -129,9 +127,7 @@ def main() -> None:
         "Неверный режим Alertmanager в Grafana",
     )
 
-    alertmanager = yaml.safe_load(
-        (MONITORING / "alertmanager.yml.j2").read_text(encoding="utf-8")
-    )
+    alertmanager = yaml.safe_load((MONITORING / "alertmanager.yml.j2").read_text(encoding="utf-8"))
     require(
         alertmanager["route"]["receiver"] == "email-admin",
         "Alertmanager не использует почтовый receiver",
@@ -141,18 +137,12 @@ def main() -> None:
         and alertmanager["route"]["repeat_interval"] == "1m",
         "Для демонстрации нужны своевременные повторные уведомления",
     )
-    receiver = next(
-        item
-        for item in alertmanager["receivers"]
-        if item["name"] == "email-admin"
-    )
+    receiver = next(item for item in alertmanager["receivers"] if item["name"] == "email-admin")
     email = receiver["email_configs"][0]
     require(email["smarthost"] == "mailpit:1025", "Неверный SMTP-сервер")
     require(email["send_resolved"] is True, "Не отправляется resolved")
 
-    exporters = (ROOT / "infra/ansible/roles/exporters/tasks/main.yml").read_text(
-        encoding="utf-8"
-    )
+    exporters = (ROOT / "infra/ansible/roles/exporters/tasks/main.yml").read_text(encoding="utf-8")
     require(
         "ghcr.io/google/cadvisor:0.54.0" in exporters,
         "cAdvisor должен поддерживать Docker API 1.44+",
