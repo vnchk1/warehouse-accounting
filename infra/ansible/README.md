@@ -34,7 +34,7 @@ cd /opt/warehouse-infra/ansible
 
 - `bootstrap` — чистая машина: администратор waadmin (п. 3);
 - `common` — пакеты, время, /etc/hosts, защита SSH, блокировка user, ufw;
-- `docker` — Docker + Compose v2, зеркало mirror.gcr.io, небезопасный реестр;
+- `docker` — Docker CE из официального репозитория Docker (docs.docker.com/engine/install/ubuntu) + Compose v2, зеркало mirror.gcr.io, небезопасный реестр;
 - `postgres` — PostgreSQL 16, роли wh_owner/wh_app, pg_hba, ufw (wa-db01);
 - `registry` — реестр с htpasswd, LAN-доступ только для wa-stage01 (wa-app01);
 - `app` — исходники, env из шаблонов, сборка, публикация, запуск (wa-app01);
